@@ -1,62 +1,224 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight, LoaderCircle } from "lucide-react";
+import { z } from "zod";
+import { Autocomplete } from "../../components/Autocomplete";
 import {
   ConfirmAction,
   Empty,
+  ErrorNotice,
   Modal,
-  QueryState,
   SchemaForm,
 } from "../../components/ui";
-import { permissionSchema } from "../../domain/schemas";
-import type { Permission } from "../../domain/types";
+import { permissionRoleSchema, permissionSchema } from "../../domain/schemas";
+import {
+  roleLabels,
+  type Permission,
+  type Role,
+  type UserSearchResult,
+} from "../../domain/types";
+import { ApiError } from "../../lib/api";
 import { useResource, useWrite } from "../../lib/query";
-import { useAuth } from "../auth/Auth";
-import type { ManagedUser } from "../admin/Users";
-import { z } from "zod";
 import { useStudy } from "./Studies";
+
+const assignableRoles: { value: Exclude<Role, "owner">; label: string }[] = [
+  {
+    value: "study_admin",
+    label: "Administrador do projeto — gerencia estrutura, equipe e importações",
+  },
+  {
+    value: "collector",
+    label: "Coletor (avaliador) — realiza visitas e medições",
+  },
+  {
+    value: "interventionist",
+    label: "Intervencionista — gerencia alocações e sessões de intervenção",
+  },
+  {
+    value: "viewer",
+    label: "Visualizador — somente consulta",
+  },
+];
+
+function GrantPermissionForm({
+  studyId,
+  existingPermissions,
+  onDone,
+}: {
+  studyId: number;
+  existingPermissions: Permission[];
+  onDone: () => void;
+}) {
+  const id = useId();
+  const [search, setSearch] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [error, setFailure] = useState<unknown>(null);
+  const mutation = useWrite();
+
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (trimmed.length < 2) {
+      setDebounced("");
+      return;
+    }
+    const timer = setTimeout(() => setDebounced(trimmed), 100);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const users = useResource<UserSearchResult[]>(
+    `/usuarios/buscar?q=${encodeURIComponent(debounced)}`,
+    debounced.length >= 2,
+  );
+
+  const options =
+    users.data
+      ?.filter((u) => !existingPermissions.some((p) => p.usuarioId === u.id))
+      .map((u) => ({
+        value: String(u.id),
+        label: u.nome,
+        description: `${u.email} · RA ${u.ra}`,
+      })) || [];
+
+  const {
+    control,
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<{ usuarioId: string; papel: string }>({
+    resolver: zodResolver(permissionSchema) as never,
+    defaultValues: { usuarioId: "", papel: "" },
+  });
+
+  return (
+    <form
+      noValidate
+      onSubmit={handleSubmit(async (v) => {
+        setFailure(null);
+        try {
+          await mutation.mutateAsync({
+            path: `/estudos/${studyId}/permissoes`,
+            method: "POST",
+            body: { usuarioId: Number(v.usuarioId), papel: v.papel },
+          });
+          onDone();
+        } catch (e) {
+          setFailure(e);
+          if (e instanceof ApiError) {
+            e.details?.forEach((d) => {
+              if (d.field === "usuarioId" || d.field === "papel") {
+                setError(d.field, { message: d.message });
+              }
+            });
+          }
+        }
+      })}
+    >
+      <div className="form-fields">
+        <div className="field">
+          <label htmlFor={`${id}-usuarioId`}>Usuário</label>
+          <Controller
+            name="usuarioId"
+            control={control}
+            render={({ field: input }) => (
+              <Autocomplete
+                id={`${id}-usuarioId`}
+                options={options}
+                value={input.value}
+                onChange={input.onChange}
+                onBlur={input.onBlur}
+                onSearchChange={setSearch}
+                remote
+                loading={users.isFetching}
+                placeholder="Digite pelo menos 2 caracteres (nome, email ou RA)…"
+                disabled={isSubmitting}
+                invalid={!!errors.usuarioId}
+                describedBy={`${id}-usuarioId-hint`}
+              />
+            )}
+          />
+          <span
+            id={`${id}-usuarioId-hint`}
+            className={errors.usuarioId ? "field-error" : "field-help"}
+          >
+            {errors.usuarioId?.message ||
+              "Busque por nome, email ou RA do pesquisador."}
+          </span>
+          {users.error && <ErrorNotice error={users.error} />}
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-papel`}>Permissão</label>
+          <select
+            id={`${id}-papel`}
+            {...register("papel")}
+            aria-invalid={!!errors.papel}
+            disabled={isSubmitting}
+          >
+            <option value="">Selecione…</option>
+            {assignableRoles.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+          <span className={errors.papel ? "field-error" : "field-help"}>
+            {errors.papel?.message || ""}
+          </span>
+        </div>
+      </div>
+
+      <ErrorNotice error={error} />
+      <div className="form-actions">
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={isSubmitting}
+          onClick={onDone}
+        >
+          Cancelar
+        </button>
+        <button className="btn" disabled={isSubmitting}>
+          {isSubmitting ? (
+            <LoaderCircle size={17} className="animate-spin" />
+          ) : null}
+          Salvar
+          {!isSubmitting && <ArrowRight size={16} />}
+        </button>
+      </div>
+    </form>
+  );
+}
 
 export function PermissionsPage() {
   const { study, manage, permissions } = useStudy();
   const [edit, setEdit] = useState<Permission | "new" | null>(null);
   const mutation = useWrite();
-  const { session } = useAuth();
-  const users = useResource<ManagedUser[]>(
-    "/usuarios",
-    edit === "new" && !!session?.user.isAdmin,
-  );
   const path = `/estudos/${study.id}/permissoes`;
+
   if (!manage)
     return (
       <Empty title="Acesso restrito">
-        Somente administradores e responsáveis podem gerenciar permissões.
+        Somente administradores e responsáveis pelo estudo podem gerenciar
+        permissões.
       </Empty>
     );
+
   return (
     <>
       <div className="section-heading">
         <div>
           <h2>Equipe do estudo</h2>
-          <p className="muted">Defina quem pode visualizar e coletar dados.</p>
+          <p className="muted">
+            Defina quem administra, coleta, realiza intervenções ou visualiza os
+            dados.
+          </p>
         </div>
-        <button
-          className="btn"
-          disabled={!session?.user.isAdmin}
-          title={
-            !session?.user.isAdmin
-              ? "A busca de usuários exige uma conta administradora."
-              : undefined
-          }
-          onClick={() => setEdit("new")}
-        >
+        <button className="btn" onClick={() => setEdit("new")}>
           Conceder acesso
         </button>
       </div>
-      {!session?.user.isAdmin && (
-        <p className="notice">
-          Solicite a um administrador a inclusão de novos usuários. A API
-          restringe a consulta de usuários a administradores; as permissões
-          existentes podem ser gerenciadas abaixo.
-        </p>
-      )}
       <div className="table-wrap">
         <table>
           <thead>
@@ -77,13 +239,17 @@ export function PermissionsPage() {
                 <td>{p.usuario.email}</td>
                 <td>{p.usuario.ra}</td>
                 <td>
-                  {
-                    {
-                      owner: "Responsável",
-                      collector: "Coletor",
-                      viewer: "Visualizador",
-                    }[p.papel]
-                  }
+                  <span
+                    className={`badge ${
+                      p.papel === "owner" || p.papel === "study_admin"
+                        ? "badge-info"
+                        : p.papel === "interventionist"
+                          ? "badge-warn"
+                          : ""
+                    }`}
+                  >
+                    {roleLabels[p.papel] || p.papel}
+                  </span>
                 </td>
                 <td>
                   {p.papel !== "owner" && (
@@ -107,81 +273,53 @@ export function PermissionsPage() {
           </tbody>
         </table>
       </div>
-      {edit && (
+      {edit === "new" && (
         <Modal
-          title={edit === "new" ? "Conceder acesso" : "Alterar permissão"}
+          title="Conceder acesso"
           onClose={() => {
             if (!mutation.isPending) setEdit(null);
           }}
         >
           <p className="muted mb-5">
-            {edit === "new"
-              ? "Busque pelo nome e selecione a pessoa que receberá acesso."
-              : edit.usuario.nome}
+            Busque pelo nome, email ou RA e selecione a pessoa que receberá
+            acesso.
           </p>
-          <QueryState
-            query={
-              edit === "new"
-                ? users
-                : { isPending: false, error: null, refetch: () => undefined }
-            }
-          >
-            <SchemaForm
-              schema={
-                edit === "new"
-                  ? permissionSchema
-                  : z.object({ papel: z.enum(["collector", "viewer"]) })
-              }
-              fields={[
-                ...(edit === "new"
-                  ? [
-                      {
-                        name: "usuarioId",
-                        label: "Usuário",
-                        type: "autocomplete",
-                        options: users.data
-                          ?.filter(
-                            (u) =>
-                              !permissions?.some((p) => p.usuarioId === u.id),
-                          )
-                          .map((u) => ({ value: String(u.id), label: u.nome })),
-                      },
-                    ]
-                  : []),
-                {
-                  name: "papel",
-                  label: "Permissão",
-                  type: "select",
-                  options: [
-                    {
-                      value: "collector",
-                      label: "Coletor — consulta e coleta dados",
-                    },
-                    {
-                      value: "viewer",
-                      label: "Visualizador — somente consulta",
-                    },
-                  ],
-                },
-              ]}
-              initial={
-                edit !== "new"
-                  ? { usuarioId: String(edit.usuarioId), papel: edit.papel }
-                  : undefined
-              }
-              onSubmit={async (v) => {
-                await mutation.mutateAsync({
-                  path: edit === "new" ? path : `${path}/${edit.usuarioId}`,
-                  method: edit === "new" ? "POST" : "PATCH",
-                  body:
-                    edit === "new"
-                      ? { usuarioId: Number(v.usuarioId), papel: v.papel }
-                      : { papel: v.papel },
-                });
-                setEdit(null);
-              }}
-            />
-          </QueryState>
+          <GrantPermissionForm
+            studyId={study.id}
+            existingPermissions={permissions || []}
+            onDone={() => setEdit(null)}
+          />
+        </Modal>
+      )}
+      {edit && edit !== "new" && (
+        <Modal
+          title="Alterar permissão"
+          onClose={() => {
+            if (!mutation.isPending) setEdit(null);
+          }}
+        >
+          <p className="muted mb-5">{edit.usuario.nome}</p>
+          <SchemaForm
+            schema={z.object({ papel: permissionRoleSchema })}
+            fields={[
+              {
+                name: "papel",
+                label: "Permissão",
+                type: "select",
+                options: assignableRoles,
+              },
+            ]}
+            initial={{ papel: edit.papel }}
+            onCancel={() => setEdit(null)}
+            onSubmit={async (v) => {
+              await mutation.mutateAsync({
+                path: `${path}/${edit.usuarioId}`,
+                method: "PATCH",
+                body: { papel: v.papel },
+              });
+              setEdit(null);
+            }}
+          />
         </Modal>
       )}
     </>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -7,15 +7,20 @@ import {
   NavLink,
   Outlet,
 } from "react-router";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowRight,
   ArrowUpRight,
   BookOpen,
+  CalendarDays,
+  EyeOff,
+  LoaderCircle,
   Plus,
   Search,
-  Users,
   SlidersHorizontal,
-  CalendarDays,
+  Users,
 } from "lucide-react";
 import {
   Badge,
@@ -25,8 +30,6 @@ import {
   Modal,
   PageTitle,
   QueryState,
-  SchemaForm,
-  type Field,
 } from "../../components/ui";
 import { useResource, useWrite } from "../../lib/query";
 import { ApiError, request } from "../../lib/api";
@@ -35,31 +38,25 @@ import { studySchema } from "../../domain/schemas";
 import {
   active,
   formatDate,
+  roleLabels,
   statusLabels,
-  type Study,
-  type Permission,
   type Participation,
+  type Permission,
+  type Role,
+  type Status,
+  type Study,
   type Variable,
   type VisitType,
-  type Status,
 } from "../../domain/types";
 
-const studyFields: Field[] = [
-  { name: "nome", label: "Nome do estudo", placeholder: "Ex.: Dor no joelho" },
-  {
-    name: "sigla",
-    label: "Sigla",
-    placeholder: "Ex.: DJ1",
-    help: "Até 10 caracteres, sem hífen.",
-  },
-  { name: "descricao", label: "Descrição", type: "textarea" },
-  {
-    name: "metaParticipantes",
-    label: "Meta de participantes (opcional)",
-    type: "number",
-    help: "Quantidade de participantes esperada.",
-  },
-];
+interface StudyFormValues {
+  nome: string;
+  sigla: string;
+  descricao: string;
+  metaParticipantes: string;
+  estudoCego: boolean;
+}
+
 export function StudyForm({
   study,
   onDone,
@@ -67,40 +64,171 @@ export function StudyForm({
   study?: Study;
   onDone: () => void;
 }) {
+  const id = useId();
   const mutation = useWrite();
+  const [error, setFailure] = useState<unknown>(null);
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<StudyFormValues>({
+    resolver: zodResolver(studySchema) as never,
+    defaultValues: study
+      ? {
+          nome: study.nome,
+          sigla: study.sigla,
+          descricao: study.descricao || "",
+          metaParticipantes: String(study.metaParticipantes ?? ""),
+          estudoCego: Boolean(study.estudoCego),
+        }
+      : {
+          nome: "",
+          sigla: "",
+          descricao: "",
+          metaParticipantes: "",
+          estudoCego: false,
+        },
+  });
+
   return (
-    <SchemaForm
-      schema={studySchema}
-      fields={studyFields}
-      initial={
-        study
-          ? {
-              nome: study.nome,
-              sigla: study.sigla,
-              descricao: study.descricao || "",
-              metaParticipantes: String(study.metaParticipantes ?? ""),
-            }
-          : undefined
-      }
-      onCancel={onDone}
-      submitLabel={study ? "Salvar alterações" : "Criar estudo"}
-      onSubmit={async (v) => {
-        await mutation.mutateAsync({
-          path: study ? `/estudos/${study.id}` : "/estudos",
-          method: study ? "PATCH" : "POST",
-          body: {
-            ...v,
-            metaParticipantes:
-              v.metaParticipantes === ""
-                ? undefined
-                : Number(v.metaParticipantes),
-          },
-        });
-        onDone();
-      }}
-    />
+    <form
+      noValidate
+      onSubmit={handleSubmit(async (v) => {
+        setFailure(null);
+        try {
+          await mutation.mutateAsync({
+            path: study ? `/estudos/${study.id}` : "/estudos",
+            method: study ? "PATCH" : "POST",
+            body: {
+              nome: v.nome,
+              sigla: v.sigla,
+              descricao: v.descricao,
+              metaParticipantes:
+                v.metaParticipantes === ""
+                  ? undefined
+                  : Number(v.metaParticipantes),
+              estudoCego: Boolean(v.estudoCego),
+            },
+          });
+          onDone();
+        } catch (e) {
+          setFailure(e);
+          if (e instanceof ApiError) {
+            e.details?.forEach((d) => {
+              if (
+                [
+                  "nome",
+                  "sigla",
+                  "descricao",
+                  "metaParticipantes",
+                  "estudoCego",
+                ].includes(d.field)
+              ) {
+                setError(d.field as keyof StudyFormValues, {
+                  message: d.message,
+                });
+              }
+            });
+          }
+        }
+      })}
+    >
+      <div className="form-fields">
+        <div className="field">
+          <label htmlFor={`${id}-nome`}>Nome do estudo</label>
+          <input
+            id={`${id}-nome`}
+            placeholder="Ex.: Dor no joelho"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.nome}
+            {...register("nome")}
+          />
+          <span className={errors.nome ? "field-error" : "field-help"}>
+            {errors.nome?.message || ""}
+          </span>
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-sigla`}>Sigla</label>
+          <input
+            id={`${id}-sigla`}
+            placeholder="Ex.: DJ1"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.sigla}
+            {...register("sigla")}
+          />
+          <span className={errors.sigla ? "field-error" : "field-help"}>
+            {errors.sigla?.message || "Até 10 caracteres, sem hífen."}
+          </span>
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-descricao`}>Descrição</label>
+          <textarea
+            id={`${id}-descricao`}
+            rows={3}
+            disabled={isSubmitting}
+            aria-invalid={!!errors.descricao}
+            {...register("descricao")}
+          />
+          <span className={errors.descricao ? "field-error" : "field-help"}>
+            {errors.descricao?.message || ""}
+          </span>
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-meta`}>Meta de participantes (opcional)</label>
+          <input
+            id={`${id}-meta`}
+            type="number"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.metaParticipantes}
+            {...register("metaParticipantes")}
+          />
+          <span
+            className={errors.metaParticipantes ? "field-error" : "field-help"}
+          >
+            {errors.metaParticipantes?.message ||
+              "Quantidade de participantes esperada."}
+          </span>
+        </div>
+
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            disabled={isSubmitting}
+            {...register("estudoCego")}
+          />
+          <span>
+            <strong>Estudo aleatorizado / cego</strong> — protege as alocações
+            de grupo e sessões de intervenção até a revelação oficial.
+          </span>
+        </label>
+      </div>
+
+      <ErrorNotice error={error} />
+      <div className="form-actions">
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={isSubmitting}
+          onClick={onDone}
+        >
+          Cancelar
+        </button>
+        <button className="btn" disabled={isSubmitting}>
+          {isSubmitting ? (
+            <LoaderCircle size={17} className="animate-spin" />
+          ) : null}
+          {study ? "Salvar alterações" : "Criar estudo"}
+          {!isSubmitting && <ArrowRight size={16} />}
+        </button>
+      </div>
+    </form>
   );
 }
+
 function StudyCard({ study }: { study: Study }) {
   return (
     <article className="study-card">
@@ -108,7 +236,17 @@ function StudyCard({ study }: { study: Study }) {
         <span className="study-symbol">
           <BookOpen size={23} />
         </span>
-        <Badge status={study.status} />
+        <div className="actions">
+          {study.estudoCego && (
+            <span
+              className={`badge ${study.cegamentoQuebradoEm ? "badge-info" : "badge-warn"}`}
+            >
+              <EyeOff size={12} />
+              {study.cegamentoQuebradoEm ? "Revelado" : "Cego"}
+            </span>
+          )}
+          <Badge status={study.status} />
+        </div>
       </div>
       <p className="eyebrow mt-6">{study.sigla}</p>
       <h2 className="mt-2">{study.nome}</h2>
@@ -136,6 +274,7 @@ function StudyCard({ study }: { study: Study }) {
     </article>
   );
 }
+
 export function StudiesPage({
   dashboard = false,
   exporting = false,
@@ -148,6 +287,9 @@ export function StudiesPage({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
   const [create, setCreate] = useState(false);
+  const canCreate = Boolean(
+    session?.user.isAdmin || session?.user.canCreateStudy,
+  );
   const query = useResource<Study[]>(`/estudos${trash ? "/excluidos" : ""}`);
   const studies = query.data || [];
   const rows = studies.filter(
@@ -170,7 +312,7 @@ export function StudiesPage({
         }
         actions={
           !exporting &&
-          session?.user.isAdmin && (
+          canCreate && (
             <button className="btn" onClick={() => setCreate(true)}>
               <Plus size={18} />
               Criar estudo
@@ -234,7 +376,7 @@ export function StudiesPage({
                 : "Todas as pesquisas"}{" "}
             <span className="count">{rows.length}</span>
           </h2>
-          {session?.user.isAdmin && !dashboard && !exporting && (
+          {!dashboard && !exporting && (
             <button className="btn secondary" onClick={() => setTrash(!trash)}>
               {trash ? "Ver ativos" : "Excluídos"}
             </button>
@@ -266,14 +408,18 @@ export function StudiesPage({
         {rows.length === 0 ? (
           <Empty
             title={
-              search || filter
-                ? "Nenhum estudo corresponde à busca"
-                : "Seu próximo estudo começa aqui"
+              trash
+                ? "Nenhum estudo excluído"
+                : search || filter
+                  ? "Nenhum estudo corresponde à busca"
+                  : "Seu próximo estudo começa aqui"
             }
           >
-            {session?.user.isAdmin
-              ? "Crie um estudo para definir variáveis e iniciar a coleta."
-              : "Os estudos compartilhados com você aparecerão aqui."}
+            {trash
+              ? "Estudos excluídos que você gerencia aparecerão aqui."
+              : canCreate
+                ? "Crie um estudo para definir variáveis e iniciar a coleta."
+                : "Os estudos compartilhados com você aparecerão aqui."}
           </Empty>
         ) : (
           <div className="cards-grid">
@@ -314,6 +460,7 @@ export function StudiesPage({
     </>
   );
 }
+
 function FlaskArt() {
   return (
     <svg viewBox="0 0 180 160" fill="none">
@@ -330,14 +477,22 @@ function FlaskArt() {
     </svg>
   );
 }
+
 export interface StudyContext {
   study: Study;
+  myRole: Role | null;
   manage: boolean;
+  canLink: boolean;
+  canCollect: boolean;
+  isInterventionist: boolean;
+  canReveal: boolean;
   permissions?: Permission[];
   collecting: boolean;
   planning: boolean;
 }
+
 export const useStudy = () => useOutletContext<StudyContext>();
+
 export function StudyLayout() {
   const { studyId } = useParams();
   const id = Number(studyId);
@@ -349,9 +504,24 @@ export function StudyLayout() {
   const [status, setStatus] = useState(false);
   const [nextStatus, setNextStatus] = useState<Status>("PLANEJAMENTO");
   const write = useWrite();
+  const isAdmin = !!session?.user.isAdmin;
+  const roleFromStudy: Role | null =
+    query.data?.meuPapel ??
+    query.data?.permissoes?.find((p) => p.usuarioId === session?.user.id)
+      ?.papel ??
+    null;
+
+  const canFetchPermissions =
+    valid &&
+    !!query.data &&
+    (isAdmin ||
+      roleFromStudy === "owner" ||
+      roleFromStudy === "study_admin" ||
+      roleFromStudy === null);
+
   const permissions = useQuery({
     queryKey: ["api", `/estudos/${id}/permissoes`],
-    enabled: valid && !!query.data,
+    enabled: canFetchPermissions,
     retry: false,
     queryFn: async ({ signal }) => {
       try {
@@ -364,11 +534,27 @@ export function StudyLayout() {
       }
     },
   });
-  const manage =
-    !!session?.user.isAdmin ||
-    permissions.data?.some(
-      (p) => p.usuarioId === session?.user.id && p.papel === "owner",
-    ) === true;
+
+  const myRole: Role | null =
+    permissions.data?.find((p) => p.usuarioId === session?.user.id)?.papel ??
+    roleFromStudy;
+
+  const manage = isAdmin || myRole === "owner" || myRole === "study_admin";
+  const canLink =
+    manage || myRole === "collector" || myRole === "interventionist";
+  const canCollect = manage || myRole === "collector";
+  const isInterventionist = myRole === "interventionist";
+  const canReveal = isAdmin || myRole === "owner";
+
+  const isBlindedActive = Boolean(
+    query.data?.estudoCego && !query.data?.cegamentoQuebradoEm,
+  );
+  const showInterventionsTab =
+    !isBlindedActive ||
+    isInterventionist ||
+    canReveal ||
+    (manage && query.data?.status === "PLANEJAMENTO");
+
   if (!valid) return <Empty title="Estudo inválido" />;
   return (
     <QueryState query={query}>
@@ -379,7 +565,13 @@ export function StudyLayout() {
           </Link>
           <PageTitle
             title={query.data.nome}
-            description={`${query.data.sigla} · ${statusLabels[query.data.status]}`}
+            description={`${query.data.sigla} · ${statusLabels[query.data.status]}${
+              query.data.estudoCego
+                ? query.data.cegamentoQuebradoEm
+                  ? " · Cegamento revelado"
+                  : " · Estudo cego"
+                : ""
+            }`}
             actions={
               manage && (
                 <>
@@ -420,8 +612,17 @@ export function StudyLayout() {
               ["participantes", "Participantes"],
               ["variaveis", "Variáveis"],
               ["tipos-visita", "Tipos de visita"],
+              ...(showInterventionsTab
+                ? [["intervencoes", "Grupos e intervenções"]]
+                : []),
+              ["recrutamento", "Recrutamento"],
               ["exportacao", "Exportação"],
-              ...(manage ? [["permissoes", "Permissões"]] : []),
+              ...(manage
+                ? [
+                    ["importacao", "Importação"],
+                    ["permissoes", "Permissões"],
+                  ]
+                : []),
             ].map(([path, label]) => (
               <NavLink
                 key={path}
@@ -436,7 +637,12 @@ export function StudyLayout() {
             context={
               {
                 study: query.data,
+                myRole,
                 manage,
+                canLink,
+                canCollect,
+                isInterventionist,
+                canReveal,
                 permissions: permissions.data || undefined,
                 collecting: query.data.status === "EM_ANDAMENTO",
                 planning: query.data.status === "PLANEJAMENTO",
@@ -504,20 +710,46 @@ export function StudyLayout() {
     </QueryState>
   );
 }
+
 export function StudyOverview() {
-  const { study, permissions } = useStudy();
+  const {
+    study,
+    permissions,
+    myRole,
+    manage,
+    planning,
+    isInterventionist,
+    canReveal,
+  } = useStudy();
   const variables = useResource<Variable[]>(`/estudos/${study.id}/variaveis`);
   const types = useResource<VisitType[]>(`/estudos/${study.id}/tipos-visita`);
   const participants = useResource<Participation[]>(
     `/estudos/${study.id}/participantes`,
   );
+  const isBlindedActive = Boolean(
+    study.estudoCego && !study.cegamentoQuebradoEm,
+  );
+  const showInterventions =
+    !isBlindedActive || isInterventionist || canReveal || (manage && planning);
   return (
     <>
       <div className="overview-grid">
         <section className="panel">
           <div className="section-heading">
             <h2>Sobre a pesquisa</h2>
-            <Badge status={study.status} />
+            <div className="actions">
+              {study.estudoCego && (
+                <span
+                  className={`badge ${study.cegamentoQuebradoEm ? "badge-info" : "badge-warn"}`}
+                >
+                  <EyeOff size={12} />
+                  {study.cegamentoQuebradoEm
+                    ? "Cegamento revelado"
+                    : "Estudo cego ativo"}
+                </span>
+              )}
+              <Badge status={study.status} />
+            </div>
           </div>
           <p className="muted whitespace-pre-wrap">
             {study.descricao || "Descrição não informada."}
@@ -531,6 +763,22 @@ export function StudyOverview() {
               <dt>Meta de participantes</dt>
               <dd>{study.metaParticipantes ?? "Não definida"}</dd>
             </div>
+            <div>
+              <dt>Cegamento</dt>
+              <dd>
+                {study.estudoCego
+                  ? study.cegamentoQuebradoEm
+                    ? `Revelado em ${formatDate(study.cegamentoQuebradoEm)}`
+                    : "Sim — ativo (alocações protegidas)"
+                  : "Não (estudo aberto)"}
+              </dd>
+            </div>
+            {myRole && (
+              <div>
+                <dt>Seu papel</dt>
+                <dd>{roleLabels[myRole]}</dd>
+              </div>
+            )}
             <div>
               <dt>Criado em</dt>
               <dd>{formatDate(study.createdAt)}</dd>
@@ -596,6 +844,17 @@ export function StudyOverview() {
             Ver tipos de visita <ArrowUpRight size={16} />
           </Link>
         </section>
+        {showInterventions && (
+          <section className="panel">
+            <h3>Grupos e intervenções</h3>
+            <p className="muted mt-2">
+              Gerencie grupos, métodos, alocações e o estado de cegamento.
+            </p>
+            <Link to="intervencoes" className="text-link mt-5">
+              Abrir grupos e intervenções <ArrowUpRight size={16} />
+            </Link>
+          </section>
+        )}
       </div>
     </>
   );

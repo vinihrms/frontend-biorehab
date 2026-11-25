@@ -7,6 +7,7 @@ import { AppRoutes } from "../App";
 import { AuthProvider } from "../features/auth/Auth";
 import { storeSession } from "../lib/api";
 import type { ManagedUser } from "../features/admin/Users";
+import { normalizeSearch } from "../components/Autocomplete";
 
 const account: ManagedUser = {
   id: 2,
@@ -15,10 +16,13 @@ const account: ManagedUser = {
   ra: "123456",
   isActive: true,
   isAdmin: false,
+  canCreateStudy: false,
   createdAt: "2026-01-01T00:00:00Z",
 };
+
 let people: ManagedUser[];
 let calls: { path: string; method: string; body?: Record<string, unknown> }[];
+
 function Location() {
   const loc = useLocation();
   return (
@@ -28,6 +32,7 @@ function Location() {
     </output>
   );
 }
+
 function mount(
   path: string,
   admin = true,
@@ -41,10 +46,11 @@ function mount(
       email: "admin@example.com",
       ra: "111111",
       isAdmin: admin,
+      canCreateStudy: false,
     },
   });
   const routes: Record<string, unknown> = {
-    "/api/auth/me": { id: 1, isAdmin: admin },
+    "/api/auth/me": { id: 1, isAdmin: admin, canCreateStudy: false },
     "/api/estudos/7": {
       id: 7,
       nome: "Estudo de teste",
@@ -55,6 +61,7 @@ function mount(
     "/api/estudos/7/participantes": [],
     "/api/estudos/7/participantes/excluidos": [],
     "/api/usuarios/pendentes": [{ ...account, isActive: false }],
+    "/api/usuarios/pendentes/2/aceitar": undefined,
     ...overrides,
   };
   vi.stubGlobal(
@@ -69,13 +76,23 @@ function mount(
         people = people.filter((u) => u.id !== 2);
         return new Response(null, { status: 204 });
       }
+      if (url.startsWith("/api/usuarios/buscar")) {
+        const q = new URL(`http://localhost${url}`).searchParams.get("q") || "";
+        const needle = normalizeSearch(q);
+        const matches = people
+          .filter((u) =>
+            normalizeSearch(`${u.nome} ${u.email} ${u.ra}`).includes(needle),
+          )
+          .map(({ id, nome, email, ra }) => ({ id, nome, email, ra }));
+        return new Response(JSON.stringify({ success: true, data: matches }));
+      }
       const data =
         url === "/api/usuarios"
           ? people
           : url === "/api/usuarios/2"
             ? people.find((u) => u.id === 2)
             : routes[url];
-      if (data === undefined)
+      if (data === undefined && !(url in routes))
         return new Response(
           JSON.stringify({
             success: false,
@@ -100,6 +117,7 @@ function mount(
     </QueryClientProvider>,
   );
 }
+
 beforeEach(() => {
   people = [account];
   calls = [];
@@ -110,11 +128,12 @@ beforeEach(() => {
     this.removeAttribute("open");
   };
 });
+
 afterEach(() => vi.unstubAllGlobals());
 
-describe("gestão de usuários e busca local", () => {
-  it.each(["collector", "viewer"])(
-    "vincula %s por nome, ignora acentos/caixa e envia ID",
+describe("gestão de usuários e busca", () => {
+  it.each(["study_admin", "collector", "interventionist", "viewer"])(
+    "vincula %s via /usuarios/buscar ignorando acentos/caixa e envia ID",
     async (papel) => {
       mount("/estudos/7/permissoes");
       const user = userEvent.setup();
@@ -122,14 +141,13 @@ describe("gestão de usuários e busca local", () => {
         await screen.findByRole("button", { name: "Conceder acesso" }),
       );
       const input = await screen.findByRole("combobox", { name: "Usuário" });
-      expect(screen.queryByLabelText("ID do usuário")).not.toBeInTheDocument();
       await user.type(input, "J");
       expect(
-        screen.queryByRole("option", { name: "João da Silva" }),
+        screen.queryByRole("option", { name: /João da Silva/ }),
       ).not.toBeInTheDocument();
       await user.type(input, "OAO");
       expect(
-        await screen.findByRole("option", { name: "João da Silva" }),
+        await screen.findByRole("option", { name: /João da Silva/ }),
       ).toBeVisible();
       await user.keyboard("{ArrowDown}{Enter}");
       await user.selectOptions(screen.getByLabelText("Permissão"), papel);
@@ -140,9 +158,29 @@ describe("gestão de usuários e busca local", () => {
           papel,
         }),
       );
-      expect(calls.filter((c) => c.path === "/api/usuarios")).toHaveLength(1);
+      expect(
+        calls.some((c) => c.path.startsWith("/api/usuarios/buscar?q=")),
+      ).toBe(true);
+      expect(calls.some((c) => c.path === "/api/usuarios")).toBe(false);
     },
   );
+
+  it("permite que owner não-admin conceda acesso usando /usuarios/buscar", async () => {
+    mount("/estudos/7/permissoes", false, {
+      "/api/estudos/7/permissoes": [
+        {
+          id: 9,
+          usuarioId: 1,
+          estudoId: 7,
+          papel: "owner",
+          usuario: { nome: "Admin", email: "admin@example.com", ra: "111111" },
+        },
+      ],
+    });
+    const btn = await screen.findByRole("button", { name: "Conceder acesso" });
+    expect(btn).toBeEnabled();
+  });
+
   it("exige nova seleção quando o texto é editado", async () => {
     mount("/estudos/7/permissoes");
     const user = userEvent.setup();
@@ -151,7 +189,9 @@ describe("gestão de usuários e busca local", () => {
     );
     const input = await screen.findByRole("combobox", { name: "Usuário" });
     await user.type(input, "jo");
-    await user.click(screen.getByRole("option", { name: "João da Silva" }));
+    await user.click(
+      await screen.findByRole("option", { name: /João da Silva/ }),
+    );
     await user.clear(input);
     await user.type(input, "Outra pessoa");
     await user.selectOptions(screen.getByLabelText("Permissão"), "viewer");
@@ -159,6 +199,7 @@ describe("gestão de usuários e busca local", () => {
     expect(calls.some((c) => c.method === "POST")).toBe(false);
     expect(input).toHaveAttribute("aria-invalid", "true");
   });
+
   it("distingue homônimos por nascimento e não oferece vínculos ativos/excluídos", async () => {
     const person = {
       nome: "João da Silva",
@@ -195,6 +236,7 @@ describe("gestão de usuários e busca local", () => {
       }),
     );
   });
+
   it("pagina na URL e reutiliza a consulta ao buscar, navegar e voltar do detalhe", async () => {
     people = [
       account,
@@ -223,7 +265,8 @@ describe("gestão de usuários e busca local", () => {
     expect(await screen.findByLabelText("Buscar usuários")).toHaveValue("JOAO");
     expect(calls.filter((c) => c.path === "/api/usuarios")).toHaveLength(1);
   });
-  it("edita campos públicos com booleanos sem enviar senha", async () => {
+
+  it("edita campos públicos com booleanos incluindo canCreateStudy sem enviar senha", async () => {
     mount("/usuarios/2");
     const user = userEvent.setup();
     await user.click(
@@ -234,6 +277,10 @@ describe("gestão de usuários e busca local", () => {
     await user.type(screen.getByLabelText("Nome completo"), "João Atualizado");
     await user.selectOptions(screen.getByLabelText("Status da conta"), "false");
     await user.selectOptions(screen.getByLabelText("Perfil da conta"), "true");
+    await user.selectOptions(
+      screen.getByLabelText("Permitir criar estudos (Mestrado/Doutorado)"),
+      "true",
+    );
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
@@ -242,12 +289,38 @@ describe("gestão de usuários e busca local", () => {
         ra: account.ra,
         isActive: false,
         isAdmin: true,
+        canCreateStudy: true,
       }),
     );
     expect(
       await screen.findByRole("heading", { name: "João Atualizado" }),
     ).toBeInTheDocument();
   });
+
+  it("aprova usuário pendente enviando canCreateStudy", async () => {
+    mount("/usuarios/pendentes");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Aprovar" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByLabelText(
+        "Permitir criar estudos (Mestrado/Doutorado)",
+      ),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Confirmar aprovação" }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.find(
+          (c) =>
+            c.method === "PATCH" &&
+            c.path === "/api/usuarios/pendentes/2/aceitar",
+        )?.body,
+      ).toEqual({ canCreateStudy: true }),
+    );
+  });
+
   it("exclusão 204 fecha confirmação, invalida lista e retorna à página correta", async () => {
     mount("/usuarios?page=1&size=25");
     const user = userEvent.setup();
@@ -270,6 +343,7 @@ describe("gestão de usuários e busca local", () => {
     );
     expect(calls.filter((c) => c.path === "/api/usuarios")).toHaveLength(2);
   });
+
   it("recusa acesso não admin sem consultar a lista", async () => {
     mount("/usuarios", false);
     expect(
@@ -279,6 +353,7 @@ describe("gestão de usuários e busca local", () => {
     ).toBeInTheDocument();
     expect(calls.some((c) => c.path === "/api/usuarios")).toBe(false);
   });
+
   it("mantém a tela de pendentes no submenu", async () => {
     mount("/usuarios/pendentes");
     expect(

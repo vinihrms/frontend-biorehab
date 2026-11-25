@@ -1,59 +1,129 @@
 export type Status =
-  "PLANEJAMENTO" | "EM_ANDAMENTO" | "COLETA_ENCERRADA" | "ARQUIVADO";
-export type Role = "owner" | "collector" | "viewer";
-export type DataType = "numeric" | "integer" | "text" | "boolean" | "choice";
+  | "PLANEJAMENTO"
+  | "EM_ANDAMENTO"
+  | "COLETA_ENCERRADA"
+  | "ARQUIVADO";
+
+export type Role =
+  | "owner"
+  | "study_admin"
+  | "collector"
+  | "interventionist"
+  | "viewer";
+
+export type DataType =
+  | "numeric"
+  | "integer"
+  | "text"
+  | "boolean"
+  | "choice"
+  | "calculated";
+
+export type CandidateStatus =
+  | "PENDENTE"
+  | "CONTATADO"
+  | "APROVADO"
+  | "RECUSADO";
+
+export type RecruitmentFieldType =
+  | "text"
+  | "numeric"
+  | "boolean"
+  | "choice"
+  | "multi_choice";
+
+export type ImportColumnTarget =
+  | "ignorar"
+  | "participante_codigo"
+  | "participante_nome"
+  | "participante_sexo"
+  | "participante_nascimento"
+  | "participante_telefone"
+  | "visita_tipo"
+  | "visita_data"
+  | "variavel";
+
 export interface RecordBase {
   id: number;
   createdAt: string;
   updatedAt?: string;
   deletedAt?: string | null;
 }
+
 export interface User {
   id: number;
   nome: string;
   email: string;
   ra: string;
   isAdmin: boolean;
+  canCreateStudy: boolean;
 }
+
+export interface UserSearchResult {
+  id: number;
+  nome: string;
+  email: string;
+  ra: string;
+}
+
 export interface Session {
   user: User;
   token: string;
 }
+
 export interface Study extends RecordBase {
   nome: string;
   sigla: string;
   descricao: string | null;
   metaParticipantes: number | null;
   status: Status;
+  estudoCego?: boolean;
+  cegamentoQuebradoEm?: string | null;
+  cegamentoQuebradoPorId?: number | null;
+  meuPapel?: Role | null;
   variaveis?: Variable[];
   tipoVisitas?: VisitType[];
   participacoes?: Participation[];
   permissoes?: Permission[];
 }
+
 export interface Participant extends RecordBase {
   nome: string;
-  telefone: string;
+  telefone: string | null;
   sexo: "MASCULINO" | "FEMININO" | "OUTRO";
   nascimento: string;
 }
+
 export interface Participation extends RecordBase {
   estudoId: number;
   participanteId: number;
   codigo: string;
   participante: Participant;
 }
+
 export interface Variable extends RecordBase {
   nome: string;
   unidade: string | null;
   dataType: DataType;
   options: string | null;
+  optionsList?: string[];
+  allowMultiple?: boolean;
+  ordem?: number;
+  formula?: string | null;
+  formulaLegivel?: string | null;
+  casasDecimais?: number | null;
+  catalogoVariavelId?: number | null;
   estudoId: number;
 }
+
 export interface VisitType extends RecordBase {
   nome: string;
   descricao: string | null;
+  ordem?: number;
+  catalogoTipoVisitaId?: number | null;
   estudoId: number;
 }
+
 export interface Visit extends RecordBase {
   data: string;
   notes: string | null;
@@ -61,53 +131,267 @@ export interface Visit extends RecordBase {
   participacaoEstudoId: number;
   tipoVisita?: VisitType;
 }
+
 export interface Measurement extends RecordBase {
   visitaId: number;
   variavelId: number;
   valorNum: string | number | null;
   valorText: string | null;
+  valorOpcoes?: string[];
+  medicoesCalculadas?: Measurement[];
   variavel: Variable;
 }
+
 export interface Permission extends RecordBase {
   usuarioId: number;
   estudoId: number;
   papel: Role;
   usuario: Pick<User, "nome" | "email" | "ra">;
 }
+
 export interface PendingUser extends RecordBase {
   nome: string;
   email: string;
   ra: string;
   isActive: boolean;
 }
+
+export interface StudyGroup extends RecordBase {
+  estudoId: number;
+  nome: string;
+  descricaoMetodo: string | null;
+}
+
+export interface GroupAllocation extends RecordBase {
+  estudoId?: number;
+  participacaoEstudoId: number;
+  grupoEstudoId: number;
+  observacoes?: string | null;
+  quebradoEm?: string | null;
+  quebradoPorId?: number | null;
+  quebradoPorNome?: string | null;
+  motivoQuebra?: string | null;
+  grupoEstudo?: StudyGroup;
+  grupo?: StudyGroup;
+  participacaoEstudo?: Participation;
+  participacao?: Participation;
+}
+
+export interface AllocationsResponse {
+  estudoCego: boolean;
+  cegamentoQuebradoEm: string | null;
+  visibilidade: "COMPLETA" | "PARCIAL_EMERGENCIAL" | string;
+  alocacoes: GroupAllocation[];
+}
+
+export interface InterventionRecord extends RecordBase {
+  participacaoEstudoId: number;
+  data: string;
+  notas: string | null;
+}
+
+export interface CatalogVariable extends RecordBase {
+  nome: string;
+  unidade: string | null;
+  dataType: DataType;
+  options: string | null;
+  optionsList?: string[];
+  allowMultiple?: boolean;
+}
+
+export interface CatalogVisitType extends RecordBase {
+  nome: string;
+  descricao: string | null;
+}
+
+export interface RecruitmentField {
+  id: string;
+  label: string;
+  tipo: RecruitmentFieldType;
+  obrigatorio: boolean;
+  opcoes?: string[];
+}
+
+export interface RecruitmentForm {
+  id?: number;
+  estudoId?: number;
+  tokenPublico: string;
+  ativo: boolean;
+  titulo: string;
+  descricao?: string | null;
+  camposTriagem: RecruitmentField[];
+  estudo?: {
+    id: number;
+    nome: string;
+    sigla: string;
+    descricao?: string | null;
+  };
+}
+
+export interface StudyCandidate extends RecordBase {
+  estudoId: number;
+  nome: string;
+  telefone: string | null;
+  email?: string | null;
+  sexo: "MASCULINO" | "FEMININO" | "OUTRO";
+  nascimento: string;
+  respostasTriagem?: Record<string, unknown>;
+  status: CandidateStatus;
+  notasContato?: string | null;
+  participanteId?: number | null;
+  participacaoEstudoId?: number | null;
+}
+
+export interface ImportSuggestion {
+  coluna: string;
+  destino: ImportColumnTarget;
+  variavelId?: number | null;
+  tipoVisitaId?: number | null;
+  confianca?: number;
+}
+
+export interface ImportAnalysis {
+  sessionId: string;
+  abas?: string[];
+  abaSelecionada?: string;
+  colunas: string[];
+  totalLinhas: number;
+  amostra: Record<string, unknown>[];
+  sugestoesMapeamento?:
+    | ImportSuggestion[]
+    | Record<string, Partial<ImportSuggestion>>;
+}
+
+export interface ImportValidationError {
+  linha: number;
+  coluna?: string;
+  valor?: unknown;
+  mensagem: string;
+}
+
+export interface ImportValidationResult {
+  linhasValidas: number;
+  linhasComErro: number;
+  participantesNovosEstimados: number;
+  visitasEstimadas: number;
+  medicoesEstimadas: number;
+  erros: ImportValidationError[];
+}
+
+export interface ImportLog {
+  id: number;
+  createdAt: string;
+  nomeArquivo?: string;
+  arquivo?: string;
+  layout?: string;
+  status?: string;
+  linhasProcessadas?: number;
+  linhasImportadas?: number;
+  linhasComErro?: number;
+  participantesCriados?: number;
+  visitasCriadas?: number;
+  medicoesCriadas?: number;
+  usuario?: { id?: number; nome: string };
+}
+
 export const statusLabels: Record<Status, string> = {
   PLANEJAMENTO: "Planejamento",
   EM_ANDAMENTO: "Em andamento",
   COLETA_ENCERRADA: "Coleta encerrada",
   ARQUIVADO: "Arquivado",
 };
+
 export const typeLabels: Record<DataType, string> = {
   numeric: "Número decimal",
   integer: "Número inteiro",
   boolean: "Sim / Não",
-  text: "Texto",
+  text: "Texto / Resposta aberta",
   choice: "Lista de opções",
+  calculated: "Calculada (fórmula)",
 };
+
+export const roleLabels: Record<Role, string> = {
+  owner: "Responsável",
+  study_admin: "Administrador do projeto",
+  collector: "Coletor (avaliador)",
+  interventionist: "Intervencionista",
+  viewer: "Visualizador",
+};
+
+export const candidateStatusLabels: Record<CandidateStatus, string> = {
+  PENDENTE: "Pendente",
+  CONTATADO: "Contatado",
+  APROVADO: "Aprovado",
+  RECUSADO: "Recusado",
+};
+
+export const recruitmentFieldTypeLabels: Record<RecruitmentFieldType, string> = {
+  text: "Texto livre",
+  numeric: "Número",
+  boolean: "Sim / Não",
+  choice: "Escolha única",
+  multi_choice: "Múltipla escolha",
+};
+
 export const sexLabels = {
   MASCULINO: "Masculino",
   FEMININO: "Feminino",
   OUTRO: "Outro",
 };
+
 export const active = <T extends { deletedAt?: string | null }>(
   rows: T[] = [],
 ) => rows.filter((row) => !row.deletedAt);
+
 export const dateOnly = (value: string) => value.slice(0, 10);
+
 export function formatDate(value?: string | null) {
   if (!value) return "—";
   const [y, m, d] = dateOnly(value).split("-");
   return `${d}/${m}/${y}`;
 }
+
 export const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+
+export function parseOptionsList(
+  raw?: string | string[] | null,
+): string[] {
+  if (Array.isArray(raw))
+    return raw.map((item) => String(item).trim()).filter(Boolean);
+  if (!raw) return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed))
+        return parsed.map((item) => String(item).trim()).filter(Boolean);
+    } catch {
+      // Fallback para lista separada por vírgula/quebra de linha
+    }
+  }
+  return trimmed
+    .split(/[,\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function variableOptions(
+  variable: Pick<Variable, "optionsList" | "options">,
+): string[] {
+  if (Array.isArray(variable.optionsList)) {
+    return variable.optionsList.map((item) => item.trim()).filter(Boolean);
+  }
+  return parseOptionsList(variable.options);
+}
+
+export function sortByOrder<T extends { id: number; ordem?: number }>(
+  items: T[] = [],
+): T[] {
+  return [...items].sort(
+    (a, b) => (a.ordem ?? Number.MAX_SAFE_INTEGER) - (b.ordem ?? Number.MAX_SAFE_INTEGER) || a.id - b.id,
+  );
+}

@@ -50,18 +50,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    request<{ id: number; isAdmin: boolean }>("/auth/me", {
-      signal: controller.signal,
-    })
+    request<{ id: number; isAdmin: boolean; canCreateStudy?: boolean }>(
+      "/auth/me",
+      {
+        signal: controller.signal,
+      },
+    )
       .then((me) => {
         if (me.id !== session.user.id) {
           logout();
           return;
         }
-        if (me.isAdmin !== session.user.isAdmin) {
+        const nextCanCreate = Boolean(me.canCreateStudy);
+        if (
+          me.isAdmin !== session.user.isAdmin ||
+          nextCanCreate !== Boolean(session.user.canCreateStudy)
+        ) {
           const next = {
             ...session,
-            user: { ...session.user, isAdmin: me.isAdmin },
+            user: {
+              ...session.user,
+              isAdmin: me.isAdmin,
+              canCreateStudy: nextCanCreate,
+            },
           };
           storeSession(next);
           setSession(next);
@@ -87,9 +98,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         error,
         login: (s) => {
+          const normalized = {
+            ...s,
+            user: {
+              ...s.user,
+              canCreateStudy: Boolean(s.user.canCreateStudy),
+            },
+          };
           client.clear();
-          storeSession(s);
-          setSession(s);
+          storeSession(normalized);
+          setSession(normalized);
         },
         logout,
         retry: () => setAttempt((v) => v + 1),

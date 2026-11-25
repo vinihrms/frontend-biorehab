@@ -27,6 +27,7 @@ export interface ManagedUser {
   ra: string;
   isActive: boolean;
   isAdmin: boolean;
+  canCreateStudy?: boolean;
   createdAt: string;
 }
 
@@ -124,6 +125,7 @@ export function UsersPage() {
                   <th>RA</th>
                   <th>Status</th>
                   <th>Perfil</th>
+                  <th>Criar estudos</th>
                   <th>Ações</th>
                 </tr>
               </thead>
@@ -137,6 +139,7 @@ export function UsersPage() {
                     <td>{u.ra}</td>
                     <td>{u.isActive ? "Ativo" : "Inativo"}</td>
                     <td>{u.isAdmin ? "Administrador" : "Pesquisador"}</td>
+                    <td>{u.isAdmin || u.canCreateStudy ? "Sim" : "Não"}</td>
                     <td>
                       <Link
                         className="btn small secondary"
@@ -183,6 +186,7 @@ const userSchema = z.object({
   ra: z.string().length(6, "O RA deve ter 6 caracteres."),
   isActive: z.enum(["true", "false"]),
   isAdmin: z.enum(["true", "false"]),
+  canCreateStudy: z.enum(["true", "false"]),
 });
 
 export function UserDetailPage() {
@@ -229,6 +233,14 @@ export function UserDetailPage() {
               <div>
                 <dt>Perfil</dt>
                 <dd>{user.isAdmin ? "Administrador" : "Pesquisador"}</dd>
+              </div>
+              <div>
+                <dt>Pode criar estudos</dt>
+                <dd>
+                  {user.isAdmin || user.canCreateStudy
+                    ? "Sim (Mestrado/Doutorado ou Admin)"
+                    : "Não"}
+                </dd>
               </div>
               <div>
                 <dt>Cadastrado em</dt>
@@ -283,6 +295,15 @@ export function UserDetailPage() {
                         { value: "false", label: "Pesquisador" },
                       ],
                     },
+                    {
+                      name: "canCreateStudy",
+                      label: "Permitir criar estudos (Mestrado/Doutorado)",
+                      type: "select",
+                      options: [
+                        { value: "true", label: "Sim" },
+                        { value: "false", label: "Não" },
+                      ],
+                    },
                   ]}
                   initial={{
                     nome: user.nome,
@@ -290,6 +311,7 @@ export function UserDetailPage() {
                     ra: user.ra,
                     isActive: String(user.isActive),
                     isAdmin: String(user.isAdmin),
+                    canCreateStudy: String(Boolean(user.canCreateStudy)),
                   }}
                   onSubmit={async (v) => {
                     const body = {
@@ -298,6 +320,7 @@ export function UserDetailPage() {
                       ra: v.ra,
                       isActive: v.isActive === "true",
                       isAdmin: v.isAdmin === "true",
+                      canCreateStudy: v.canCreateStudy === "true",
                     };
                     await write.mutateAsync({
                       path: `/usuarios/${user.id}`,
@@ -315,6 +338,7 @@ export function UserDetailPage() {
                             nome: body.nome,
                             email: body.email,
                             ra: body.ra,
+                            canCreateStudy: body.canCreateStudy,
                           },
                         });
                     }

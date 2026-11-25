@@ -117,10 +117,12 @@ export function Badge({ status }: { status: Status }) {
 export function Modal({
   title,
   onClose,
+  wide = false,
   children,
 }: {
   title: string;
   onClose: () => void;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -141,7 +143,7 @@ export function Modal({
         event.preventDefault();
         onClose();
       }}
-      className="modal"
+      className={`modal ${wide ? "wide" : ""}`}
     >
       <div className="modal-heading">
         <h2 id={id}>{title}</h2>

@@ -2,22 +2,46 @@ import type { Session } from "../domain/types";
 
 const SESSION_KEY = "rehabdata.session";
 export const UNAUTHORIZED_EVENT = "rehabdata:unauthorized";
+
 export function readSession(): Session | null {
   try {
     const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
-    return typeof s?.token === "string" &&
+    if (
+      typeof s?.token === "string" &&
       typeof s?.user?.id === "number" &&
       typeof s?.user?.isAdmin === "boolean"
-      ? s
-      : null;
+    ) {
+      return {
+        ...s,
+        user: {
+          ...s.user,
+          canCreateStudy: Boolean(s.user.canCreateStudy),
+        },
+      };
+    }
+    return null;
   } catch {
     return null;
   }
 }
+
 export function storeSession(session: Session | null) {
-  if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  else sessionStorage.removeItem(SESSION_KEY);
+  if (session) {
+    sessionStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        ...session,
+        user: {
+          ...session.user,
+          canCreateStudy: Boolean(session.user.canCreateStudy),
+        },
+      }),
+    );
+  } else {
+    sessionStorage.removeItem(SESSION_KEY);
+  }
 }
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -28,7 +52,23 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
 const base = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
+
+export function extractFilename(disposition?: string | null): string | null {
+  if (!disposition) return null;
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      return utf8Match[1].trim();
+    }
+  }
+  const basicMatch = disposition.match(/filename="?([^";]+)"?/i);
+  return basicMatch?.[1]?.trim() || null;
+}
+
 export async function request<T>(
   path: string,
   options: {
@@ -37,21 +77,28 @@ export async function request<T>(
     signal?: AbortSignal;
     public?: boolean;
     download?: boolean;
+    onHeaders?: (headers: Headers) => void;
   } = {},
 ): Promise<T> {
   const token = options.public ? undefined : readSession()?.token;
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`${base}${path}`, {
       method: options.method || "GET",
       headers: {
-        ...(options.body !== undefined
+        ...(options.body !== undefined && !isFormData
           ? { "Content-Type": "application/json" }
           : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
+        options.body === undefined
+          ? undefined
+          : isFormData
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
       signal: options.signal,
     });
   } catch (error) {
@@ -66,12 +113,19 @@ export async function request<T>(
     storeSession(null);
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
+  options.onHeaders?.(response.headers);
+  const contentType = response.headers.get("content-type") || "";
   if (
     options.download &&
     response.ok &&
-    response.headers.get("content-type")?.includes("text/csv")
-  )
+    (contentType.includes("text/csv") ||
+      contentType.includes(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ) ||
+      !contentType.includes("application/json"))
+  ) {
     return (await response.blob()) as T;
+  }
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
   if (!response.ok || data?.success !== true) {
@@ -87,11 +141,27 @@ export async function request<T>(
   }
   return data.data as T;
 }
-export async function downloadStudy(id: number, body: unknown) {
+
+export interface StudyExportRequest {
+  formato: "xlsx" | "csv";
+  separadorCsv?: ";" | ",";
+  layout?: "long" | "wide";
+  formatoMultiEscolha?: "concatenado" | "binario";
+  incluirParticipantes?: boolean;
+  incluirGrupo?: boolean;
+  incluirVisitas?: number[];
+  incluirVariaveis?: number[];
+}
+
+export async function downloadStudy(id: number, body: StudyExportRequest) {
+  let headerFilename: string | null = null;
   const blob = await request<Blob>(`/estudos/${id}/exportar`, {
     method: "POST",
     body,
     download: true,
+    onHeaders: (headers) => {
+      headerFilename = extractFilename(headers.get("content-disposition"));
+    },
   });
   if (!blob.size)
     throw new ApiError(
@@ -99,10 +169,12 @@ export async function downloadStudy(id: number, body: unknown) {
       "EMPTY_EXPORT",
       "Não há dados para exportar com essa seleção.",
     );
+  const ext = body.formato === "xlsx" ? "xlsx" : "csv";
+  const layout = body.layout || "long";
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `estudo-${id}.csv`;
+  link.download = headerFilename || `estudo-${id}-${layout}.${ext}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

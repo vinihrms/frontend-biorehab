@@ -9,15 +9,16 @@ import {
   useLocation,
 } from "react-router";
 import {
+  BookMarked,
   BookOpen,
-  LayoutDashboard,
-  Users,
-  UserCheck,
   Download,
+  FlaskConical,
+  LayoutDashboard,
   LogOut,
   Menu,
+  UserCheck,
+  Users,
   X,
-  FlaskConical,
 } from "lucide-react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -38,6 +39,13 @@ import {
 import { VariablesPage, VisitTypesPage } from "./features/studies/Structure";
 import { PermissionsPage } from "./features/studies/Permissions";
 import { ExportPage } from "./features/studies/Export";
+import { InterventionsPage } from "./features/studies/Interventions";
+import { ImportPage } from "./features/studies/Import";
+import {
+  PublicRecruitmentPage,
+  RecruitmentPage,
+} from "./features/recruitment/Recruitment";
+import { CatalogPage } from "./features/catalog/Catalog";
 import { CollectionPage } from "./features/collection/Collection";
 import { PendingUsersPage } from "./features/admin/PendingUsers";
 import { UserDetailPage, UsersLayout, UsersPage } from "./features/admin/Users";
@@ -53,7 +61,10 @@ function Shell() {
     { to: "/estudos", label: "Estudos", icon: BookOpen },
     { to: "/participantes", label: "Participantes", icon: Users },
     ...(session?.user.isAdmin
-      ? [{ to: "/usuarios", label: "Usuários", icon: UserCheck }]
+      ? [
+          { to: "/catalogo", label: "Catálogo", icon: BookMarked },
+          { to: "/usuarios", label: "Usuários", icon: UserCheck },
+        ]
       : []),
     { to: "/exportacoes", label: "Exportações", icon: Download },
   ];
@@ -137,7 +148,13 @@ function Shell() {
               PLATAFORMA DE PESQUISA <span>/</span>{" "}
               {location.pathname.startsWith("/estudos")
                 ? "Estudos"
-                : "RehabDATA"}
+                : location.pathname.startsWith("/catalogo")
+                  ? "Catálogo Oficial"
+                  : location.pathname.startsWith("/usuarios")
+                    ? "Usuários"
+                    : location.pathname.startsWith("/participantes")
+                      ? "Participantes"
+                      : "RehabDATA"}
             </p>
           </div>
           <div className="user-block">
@@ -146,7 +163,13 @@ function Shell() {
             </div>
             <div>
               <strong>{session?.user.nome || "Pesquisador"}</strong>
-              <p>{session?.user.isAdmin ? "Administrador" : "Pesquisador"}</p>
+              <p>
+                {session?.user.isAdmin
+                  ? "Administrador"
+                  : session?.user.canCreateStudy
+                    ? "Pesquisador (cria estudos)"
+                    : "Pesquisador"}
+              </p>
             </div>
           </div>
         </header>
@@ -161,11 +184,16 @@ function Shell() {
     </div>
   );
 }
+
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<AuthPage key="login" />} />
       <Route path="/cadastro" element={<AuthPage key="register" register />} />
+      <Route
+        path="/recrutamento/:tokenPublico"
+        element={<PublicRecruitmentPage />}
+      />
       <Route element={<Protected />}>
         <Route element={<Shell />}>
           <Route index element={<StudiesPage dashboard />} />
@@ -179,10 +207,14 @@ export function AppRoutes() {
             />
             <Route path="variaveis" element={<VariablesPage />} />
             <Route path="tipos-visita" element={<VisitTypesPage />} />
-            <Route path="permissoes" element={<PermissionsPage />} />
+            <Route path="intervencoes" element={<InterventionsPage />} />
+            <Route path="recrutamento" element={<RecruitmentPage />} />
             <Route path="exportacao" element={<ExportPage />} />
+            <Route path="importacao" element={<ImportPage />} />
+            <Route path="permissoes" element={<PermissionsPage />} />
           </Route>
           <Route path="participantes" element={<ParticipantsPage />} />
+          <Route path="catalogo" element={<CatalogPage />} />
           <Route path="usuarios" element={<UsersLayout />}>
             <Route index element={<UsersPage />} />
             <Route path="pendentes" element={<PendingUsersPage />} />
@@ -204,6 +236,7 @@ export function AppRoutes() {
     </Routes>
   );
 }
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>

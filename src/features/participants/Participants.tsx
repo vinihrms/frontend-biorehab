@@ -39,9 +39,10 @@ export function ParticipantsPage() {
           { name: "nome", label: "Nome completo" },
           {
             name: "telefone",
-            label: "Telefone com DDD",
+            label: "Telefone com DDD (opcional)",
             type: "tel",
-            help: "Somente números, de 10 a 15 dígitos.",
+            placeholder: "Opcional — 10 a 15 dígitos com DDD",
+            help: "Opcional. Se informado, digite somente números (10 a 15 dígitos).",
           },
           {
             name: "sexo",
@@ -56,13 +57,17 @@ export function ParticipantsPage() {
         ]}
         initial={(p) => ({
           nome: p.nome,
-          telefone: p.telefone,
+          telefone: p.telefone ?? "",
           sexo: p.sexo,
           nascimento: dateOnly(p.nascimento),
         })}
+        body={(v) => ({
+          ...v,
+          telefone: v.telefone.trim() === "" ? null : v.telefone.trim(),
+        })}
         columns={[
           { title: "Nome", cell: (p) => <strong>{p.nome}</strong> },
-          { title: "Telefone", cell: (p) => p.telefone },
+          { title: "Telefone", cell: (p) => p.telefone || "—" },
           { title: "Sexo", cell: (p) => sexLabels[p.sexo] },
           { title: "Nascimento", cell: (p) => formatDate(p.nascimento) },
         ]}
@@ -70,8 +75,10 @@ export function ParticipantsPage() {
     </>
   );
 }
+
 export function StudyParticipants() {
-  const { study, collecting } = useStudy();
+  const { study, collecting, canLink, canCollect, isInterventionist } =
+    useStudy();
   const [trash, setTrash] = useState(false);
   const [add, setAdd] = useState(false);
   const [search, setSearch] = useState("");
@@ -110,10 +117,12 @@ export function StudyParticipants() {
           </p>
         </div>
         <div className="actions">
-          <button className="btn secondary" onClick={() => setTrash(!trash)}>
-            {trash ? "Ver ativos" : "Excluídos"}
-          </button>
-          {collecting && !trash && (
+          {canLink && (
+            <button className="btn secondary" onClick={() => setTrash(!trash)}>
+              {trash ? "Ver ativos" : "Excluídos"}
+            </button>
+          )}
+          {canLink && collecting && !trash && (
             <button className="btn" onClick={() => setAdd(true)}>
               <Plus size={17} />
               Vincular participante
@@ -121,9 +130,19 @@ export function StudyParticipants() {
           )}
         </div>
       </div>
-      {!collecting && (
+      {canLink && !collecting && (
         <p className="notice">
           Novos vínculos ficam disponíveis quando o estudo está em andamento.
+        </p>
+      )}
+      {isInterventionist && (
+        <p className="notice">
+          Como intervencionista, você pode vincular participantes e gerenciar
+          alocações/sessões na aba{" "}
+          <Link className="text-link" to="../intervencoes">
+            Grupos e intervenções
+          </Link>
+          . As visitas de avaliação são somente leitura.
         </p>
       )}
       <div className="searchbox">
@@ -142,6 +161,7 @@ export function StudyParticipants() {
                 <tr>
                   <th>Código</th>
                   <th>Nome</th>
+                  <th>Telefone</th>
                   <th>Sexo</th>
                   <th>Nascimento</th>
                   <th>Vinculado em</th>
@@ -157,27 +177,32 @@ export function StudyParticipants() {
                     <td>
                       <strong>{p.participante.nome}</strong>
                     </td>
+                    <td>{p.participante.telefone || "—"}</td>
                     <td>{sexLabels[p.participante.sexo]}</td>
                     <td>{formatDate(p.participante.nascimento)}</td>
                     <td>{formatDate(p.createdAt)}</td>
                     <td>
                       <div className="actions">
                         {trash ? (
-                          <ConfirmAction
-                            path={`${path}/${p.participanteId}/restaurar`}
-                            method="PATCH"
-                            label="Restaurar"
-                            description="O vínculo ficará ativo novamente."
-                          />
+                          canLink && (
+                            <ConfirmAction
+                              path={`${path}/${p.participanteId}/restaurar`}
+                              method="PATCH"
+                              label="Restaurar"
+                              description="O vínculo ficará ativo novamente."
+                            />
+                          )
                         ) : (
                           <>
                             <Link
                               className="btn small secondary"
                               to={`visitas/${p.participanteId}`}
                             >
-                              Visitas e coleta
+                              {canCollect
+                                ? "Visitas e coleta"
+                                : "Visitas (leitura)"}
                             </Link>
-                            {collecting && (
+                            {canLink && collecting && (
                               <ConfirmAction
                                 path={`${path}/${p.participanteId}`}
                                 label="Desvincular"

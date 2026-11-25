@@ -1,12 +1,85 @@
+import { useState } from "react";
 import { useAuth } from "../auth/Auth";
 import {
   ConfirmAction,
   Empty,
+  ErrorNotice,
+  Modal,
   PageTitle,
   QueryState,
 } from "../../components/ui";
-import { useResource } from "../../lib/query";
+import { useResource, useWrite } from "../../lib/query";
 import { formatDate, type PendingUser } from "../../domain/types";
+
+function ApproveUserAction({ user }: { user: PendingUser }) {
+  const [open, setOpen] = useState(false);
+  const [canCreateStudy, setCanCreateStudy] = useState(false);
+  const mutation = useWrite();
+
+  return (
+    <>
+      <button
+        className="btn small secondary"
+        onClick={() => {
+          mutation.reset();
+          setCanCreateStudy(false);
+          setOpen(true);
+        }}
+      >
+        Aprovar
+      </button>
+      {open && (
+        <Modal
+          title="Aprovar solicitação"
+          onClose={() => {
+            if (!mutation.isPending) setOpen(false);
+          }}
+        >
+          <p className="muted mb-4">
+            A conta de <strong>{user.nome}</strong> poderá acessar a plataforma.
+          </p>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={canCreateStudy}
+              onChange={(e) => setCanCreateStudy(e.target.checked)}
+              disabled={mutation.isPending}
+            />
+            Permitir criar estudos (Mestrado/Doutorado)
+          </label>
+          <ErrorNotice error={mutation.error} />
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={mutation.isPending}
+              onClick={() => setOpen(false)}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={mutation.isPending}
+              onClick={() =>
+                mutation.mutate(
+                  {
+                    path: `/usuarios/pendentes/${user.id}/aceitar`,
+                    method: "PATCH",
+                    body: { canCreateStudy },
+                  },
+                  { onSuccess: () => setOpen(false) },
+                )
+              }
+            >
+              {mutation.isPending ? "Processando…" : "Confirmar aprovação"}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
 
 export function PendingUsersPage() {
   const { session } = useAuth();
@@ -47,12 +120,7 @@ export function PendingUsersPage() {
                     <td>{formatDate(u.createdAt)}</td>
                     <td>
                       <div className="actions">
-                        <ConfirmAction
-                          path={`/usuarios/pendentes/${u.id}/aceitar`}
-                          method="PATCH"
-                          label="Aprovar"
-                          description={`A conta de ${u.nome} poderá acessar a plataforma.`}
-                        />
+                        <ApproveUserAction user={u} />
                         <ConfirmAction
                           path={`/usuarios/pendentes/${u.id}/recusar`}
                           label="Recusar"

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { Plus } from "lucide-react";
+import { ArrowRight, LoaderCircle, Plus } from "lucide-react";
 import {
   ConfirmAction,
   Empty,
+  ErrorNotice,
   Modal,
   QueryState,
   SchemaForm,
@@ -17,7 +18,10 @@ import {
 import {
   dateOnly,
   formatDate,
+  parseOptionsList,
+  sortByOrder,
   today,
+  variableOptions,
   type Measurement,
   type Participation,
   type Variable,
@@ -28,7 +32,7 @@ import { useResource, useWrite } from "../../lib/query";
 import { useStudy } from "../studies/Studies";
 
 export function CollectionPage() {
-  const { study, collecting } = useStudy();
+  const { study, collecting, canCollect, isInterventionist } = useStudy();
   const { participantId } = useParams();
   const id = Number(participantId);
   const valid = Number.isSafeInteger(id) && id > 0;
@@ -44,18 +48,28 @@ export function CollectionPage() {
       </Link>
       <QueryState query={participation}>
         {participation.data && (
-          <Visits participation={participation.data} collecting={collecting} />
+          <Visits
+            participation={participation.data}
+            collecting={collecting}
+            canCollect={canCollect}
+            isInterventionist={isInterventionist}
+          />
         )}
       </QueryState>
     </>
   );
 }
+
 function Visits({
   participation,
   collecting,
+  canCollect,
+  isInterventionist,
 }: {
   participation: Participation;
   collecting: boolean;
+  canCollect: boolean;
+  isInterventionist: boolean;
 }) {
   const { study } = useStudy();
   const [trash, setTrash] = useState(false);
@@ -65,6 +79,8 @@ function Visits({
   const query = useResource<Visit[]>(path + (trash ? "/excluidas" : ""));
   const types = useResource<VisitType[]>(`/estudos/${study.id}/tipos-visita`);
   const write = useWrite();
+  const allowCreate = collecting && canCollect;
+
   return (
     <>
       <div className="section-heading">
@@ -74,16 +90,18 @@ function Visits({
           <p className="muted">Visitas e medições do participante</p>
         </div>
         <div className="actions">
-          <button
-            className="btn secondary"
-            onClick={() => {
-              setTrash(!trash);
-              setSelected(null);
-            }}
-          >
-            {trash ? "Visitas ativas" : "Visitas excluídas"}
-          </button>
-          {collecting && !trash && (
+          {canCollect && (
+            <button
+              className="btn secondary"
+              onClick={() => {
+                setTrash(!trash);
+                setSelected(null);
+              }}
+            >
+              {trash ? "Visitas ativas" : "Visitas excluídas"}
+            </button>
+          )}
+          {allowCreate && !trash && (
             <button className="btn" onClick={() => setEdit("new")}>
               <Plus size={17} />
               Nova visita
@@ -91,11 +109,27 @@ function Visits({
           )}
         </div>
       </div>
-      {!collecting && (
+      {isInterventionist ? (
+        <p className="notice warning">
+          A coleta e edição de visitas/medições é exclusiva de coletores e
+          avaliadores. Registre as sessões do participante na aba{" "}
+          <Link
+            className="text-link"
+            to={`/estudos/${study.id}/intervencoes`}
+          >
+            Grupos e intervenções
+          </Link>
+          .
+        </p>
+      ) : !canCollect ? (
+        <p className="notice">
+          Seu papel permite apenas visualização das visitas e medições.
+        </p>
+      ) : !collecting ? (
         <p className="notice">
           Novas visitas e medições exigem estudo em andamento.
         </p>
-      )}
+      ) : null}
       <QueryState query={query}>
         {query.data?.length ? (
           <div className="visit-list">
@@ -113,12 +147,14 @@ function Visits({
                 </div>
                 <div className="actions">
                   {trash ? (
-                    <ConfirmAction
-                      path={`${path}/${v.id}/restaurar`}
-                      method="PATCH"
-                      label="Restaurar"
-                      description="A visita e suas medições ficarão acessíveis novamente."
-                    />
+                    canCollect && (
+                      <ConfirmAction
+                        path={`${path}/${v.id}/restaurar`}
+                        method="PATCH"
+                        label="Restaurar"
+                        description="A visita e suas medições ficarão acessíveis novamente."
+                      />
+                    )
                   ) : (
                     <>
                       <button
@@ -127,16 +163,20 @@ function Visits({
                       >
                         Medições
                       </button>
-                      <button
-                        className="btn small secondary"
-                        onClick={() => setEdit(v)}
-                      >
-                        Editar
-                      </button>
-                      <ConfirmAction
-                        path={`${path}/${v.id}`}
-                        onDone={() => setSelected(null)}
-                      />
+                      {canCollect && (
+                        <>
+                          <button
+                            className="btn small secondary"
+                            onClick={() => setEdit(v)}
+                          >
+                            Editar
+                          </button>
+                          <ConfirmAction
+                            path={`${path}/${v.id}`}
+                            onDone={() => setSelected(null)}
+                          />
+                        </>
+                      )}
                     </>
                   )}
                 </div>
@@ -151,8 +191,8 @@ function Visits({
           />
         )}
       </QueryState>
-      {selected && !trash && <Measurements key={selected} visitId={selected} />}{" "}
-      {edit && (
+      {selected && !trash && <Measurements key={selected} visitId={selected} />}
+      {edit && canCollect && (
         <Modal
           title={edit === "new" ? "Nova visita" : "Editar visita"}
           onClose={() => {
@@ -169,7 +209,7 @@ function Visits({
                   type: "select",
                   disabled: edit !== "new",
                   options: [
-                    ...(types.data || []),
+                    ...sortByOrder(types.data),
                     ...(edit !== "new" &&
                     edit.tipoVisita &&
                     !types.data?.some((t) => t.id === edit.tipoVisitaId)
@@ -193,6 +233,7 @@ function Visits({
                       notes: edit.notes || "",
                     }
               }
+              onCancel={() => setEdit(null)}
               onSubmit={async (v) => {
                 await write.mutateAsync({
                   path: edit === "new" ? path : `${path}/${edit.id}`,
@@ -214,8 +255,121 @@ function Visits({
     </>
   );
 }
+
+function MultiChoiceMeasurementForm({
+  variable,
+  initialValues,
+  onSubmit,
+  onCancel,
+}: {
+  variable: Variable;
+  initialValues: string[];
+  onSubmit: (values: string[]) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const options = variableOptions(variable);
+  const [selected, setSelected] = useState<string[]>(initialValues);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<unknown>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const toggle = (opt: string) => {
+    setValidationError(null);
+    setSelected((prev) =>
+      prev.includes(opt) ? prev.filter((item) => item !== opt) : [...prev, opt],
+    );
+  };
+
+  return (
+    <form
+      noValidate
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setValidationError(null);
+        setApiError(null);
+        const parsed = measurementSchema(variable).safeParse({
+          value: selected,
+        });
+        if (!parsed.success) {
+          setValidationError(
+            parsed.error.issues[0]?.message || "Selecione ao menos uma opção.",
+          );
+          return;
+        }
+        setSubmitting(true);
+        try {
+          await onSubmit(selected);
+        } catch (err) {
+          setApiError(err);
+        } finally {
+          setSubmitting(false);
+        }
+      }}
+    >
+      <fieldset>
+        <legend>
+          {variable.unidade
+            ? `Selecione as opções (${variable.unidade})`
+            : "Selecione uma ou mais opções"}
+        </legend>
+        {options.map((opt) => (
+          <label className="checkbox" key={opt}>
+            <input
+              type="checkbox"
+              checked={selected.includes(opt)}
+              disabled={submitting}
+              onChange={() => toggle(opt)}
+            />
+            {opt}
+          </label>
+        ))}
+      </fieldset>
+      {validationError && (
+        <p role="alert" className="field-error mt-2">
+          {validationError}
+        </p>
+      )}
+      <ErrorNotice error={apiError} />
+      <div className="form-actions">
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={submitting}
+          onClick={onCancel}
+        >
+          Cancelar
+        </button>
+        <button className="btn" disabled={submitting}>
+          {submitting ? (
+            <LoaderCircle size={17} className="animate-spin" />
+          ) : null}
+          Salvar
+          {!submitting && <ArrowRight size={16} />}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function formatMeasurementDisplay(v: Variable, m?: Measurement) {
+  if (!m) return null;
+  if (v.dataType === "choice" && v.allowMultiple) {
+    if (Array.isArray(m.valorOpcoes) && m.valorOpcoes.length > 0) {
+      return m.valorOpcoes.join("; ");
+    }
+    const parsed = parseOptionsList(m.valorText);
+    if (parsed.length > 0) return parsed.join("; ");
+  }
+  const value = m.valorNum ?? m.valorText;
+  if (value == null) return null;
+  if (v.dataType === "boolean") {
+    return value === "true" ? "Sim" : "Não";
+  }
+  return String(value);
+}
+
 function Measurements({ visitId }: { visitId: number }) {
-  const { study, collecting } = useStudy();
+  const { study, collecting, canCollect } = useStudy();
   const path = `/visitas/${visitId}/medicoes`;
   const [trash, setTrash] = useState(false);
   const [edit, setEdit] = useState<{
@@ -226,10 +380,12 @@ function Measurements({ visitId }: { visitId: number }) {
   const deleted = useResource<Measurement[]>(`${path}/excluidas`);
   const variables = useResource<Variable[]>(`/estudos/${study.id}/variaveis`);
   const write = useWrite();
+
+  const orderedVariables = sortByOrder(variables.data);
   const allVariables = [
-    ...(variables.data || []),
+    ...orderedVariables,
     ...(query.data || [])
-      .filter((m) => !variables.data?.some((v) => v.id === m.variavelId))
+      .filter((m) => !orderedVariables.some((v) => v.id === m.variavelId))
       .map((m) => m.variavel),
   ];
   const displayed = trash
@@ -241,6 +397,7 @@ function Measurements({ visitId }: { visitId: number }) {
         variable: v,
         measurement: query.data?.find((m) => m.variavelId === v.id),
       }));
+
   return (
     <section className="panel mt-7">
       <div className="section-heading">
@@ -248,9 +405,11 @@ function Measurements({ visitId }: { visitId: number }) {
           <p className="eyebrow">COLETA DE DADOS</p>
           <h2>Medições da visita</h2>
         </div>
-        <button className="btn secondary" onClick={() => setTrash(!trash)}>
-          {trash ? "Ver medições" : "Medições excluídas"}
-        </button>
+        {canCollect && (
+          <button className="btn secondary" onClick={() => setTrash(!trash)}>
+            {trash ? "Ver medições" : "Medições excluídas"}
+          </button>
+        )}
       </div>
       <QueryState query={variables}>
         <QueryState query={query}>
@@ -271,34 +430,58 @@ function Measurements({ visitId }: { visitId: number }) {
                       const removed = deleted.data?.find(
                         (d) => d.variavelId === v.id,
                       );
-                      const value = m?.valorNum ?? m?.valorText;
+                      const formatted = formatMeasurementDisplay(v, m);
+                      const isCalculated = v.dataType === "calculated";
                       return (
                         <tr key={v.id}>
                           <td>
-                            <strong>{v.nome}</strong>
+                            <div className="actions">
+                              <strong>{v.nome}</strong>
+                              {isCalculated && (
+                                <span className="badge badge-warn">
+                                  Calculada
+                                </span>
+                              )}
+                              {v.dataType === "choice" && v.allowMultiple && (
+                                <span className="badge badge-info">
+                                  Múltipla
+                                </span>
+                              )}
+                            </div>
+                            {isCalculated && (v.formulaLegivel || v.formula) && (
+                              <p className="muted text-xs mt-1">
+                                Fórmula: {v.formulaLegivel || v.formula}
+                              </p>
+                            )}
                             {v.deletedAt && (
                               <p className="muted text-xs">Variável excluída</p>
                             )}
                           </td>
                           <td>
-                            {value == null ? (
+                            {formatted == null ? (
                               <span className="muted">
-                                {removed ? "Medição excluída" : "Não coletado"}
+                                {isCalculated
+                                  ? "Aguardando variáveis de origem"
+                                  : removed
+                                    ? "Medição excluída"
+                                    : "Não coletado"}
                               </span>
-                            ) : v.dataType === "boolean" ? (
-                              value === "true" ? (
-                                "Sim"
-                              ) : (
-                                "Não"
-                              )
                             ) : (
-                              String(value)
+                              formatted
                             )}
                           </td>
                           <td>{v.unidade || "—"}</td>
                           <td>
                             <div className="actions">
-                              {trash && m ? (
+                              {isCalculated ? (
+                                <span className="muted text-xs">
+                                  Calculada automaticamente
+                                </span>
+                              ) : !canCollect ? (
+                                <span className="muted text-xs">
+                                  Somente leitura
+                                </span>
+                              ) : trash && m ? (
                                 <ConfirmAction
                                   path={`${path}/${m.id}/restaurar`}
                                   method="PATCH"
@@ -345,42 +528,73 @@ function Measurements({ visitId }: { visitId: number }) {
           </QueryState>
         </QueryState>
       </QueryState>
-      {edit && (
+      {edit && canCollect && edit.variable.dataType !== "calculated" && (
         <Modal
           title={`${edit.measurement ? "Editar" : "Coletar"} · ${edit.variable.nome}`}
           onClose={() => {
             if (!write.isPending) setEdit(null);
           }}
         >
-          <SchemaForm
-            schema={measurementSchema(edit.variable)}
-            fields={[measurementField(edit.variable)]}
-            initial={{
-              value: String(
-                edit.measurement?.valorNum ?? edit.measurement?.valorText ?? "",
-              ),
-            }}
-            onSubmit={async (v) => {
-              await write.mutateAsync({
-                path: edit.measurement
-                  ? `${path}/${edit.measurement.id}`
-                  : path,
-                method: edit.measurement ? "PATCH" : "POST",
-                body: {
-                  ...(!edit.measurement
-                    ? { variavelId: edit.variable.id }
-                    : {}),
-                  ...measurementBody(edit.variable, v.value),
-                },
-              });
-              setEdit(null);
-            }}
-          />
+          {edit.variable.dataType === "choice" &&
+          edit.variable.allowMultiple ? (
+            <MultiChoiceMeasurementForm
+              variable={edit.variable}
+              initialValues={
+                edit.measurement?.valorOpcoes ??
+                parseOptionsList(edit.measurement?.valorText)
+              }
+              onCancel={() => setEdit(null)}
+              onSubmit={async (values) => {
+                await write.mutateAsync({
+                  path: edit.measurement
+                    ? `${path}/${edit.measurement.id}`
+                    : path,
+                  method: edit.measurement ? "PATCH" : "POST",
+                  body: {
+                    ...(!edit.measurement
+                      ? { variavelId: edit.variable.id }
+                      : {}),
+                    ...measurementBody(edit.variable, values),
+                  },
+                });
+                setEdit(null);
+              }}
+            />
+          ) : (
+            <SchemaForm
+              schema={measurementSchema(edit.variable)}
+              fields={[measurementField(edit.variable)]}
+              initial={{
+                value: String(
+                  edit.measurement?.valorNum ??
+                    edit.measurement?.valorText ??
+                    "",
+                ),
+              }}
+              onCancel={() => setEdit(null)}
+              onSubmit={async (v) => {
+                await write.mutateAsync({
+                  path: edit.measurement
+                    ? `${path}/${edit.measurement.id}`
+                    : path,
+                  method: edit.measurement ? "PATCH" : "POST",
+                  body: {
+                    ...(!edit.measurement
+                      ? { variavelId: edit.variable.id }
+                      : {}),
+                    ...measurementBody(edit.variable, v.value),
+                  },
+                });
+                setEdit(null);
+              }}
+            />
+          )}
         </Modal>
       )}
     </section>
   );
 }
+
 export function measurementField(v: Variable): Field {
   return {
     name: "value",
@@ -397,8 +611,6 @@ export function measurementField(v: Variable): Field {
             { value: "true", label: "Sim" },
             { value: "false", label: "Não" },
           ]
-        : v.options
-            ?.split(",")
-            .map((o) => ({ value: o.trim(), label: o.trim() })),
+        : variableOptions(v).map((o) => ({ value: o, label: o })),
   };
 }

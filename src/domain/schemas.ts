@@ -1,19 +1,22 @@
 import { z } from "zod";
-import { today, type Variable } from "./types";
+import { parseOptionsList, today, variableOptions, type Variable } from "./types";
 
 z.config(z.locales.pt());
 
 const required = z.string().trim().min(1, "Campo obrigatório.");
+
 export const loginSchema = z.object({
   email: z.email("Informe um email válido."),
   password: z.string().min(1, "Informe sua senha."),
 });
+
 export const registerSchema = loginSchema.extend({
   nome: z.string().trim().min(2).max(150),
   email: z.email().max(254),
   ra: z.string().length(6, "O RA deve ter 6 caracteres."),
   password: z.string().min(6, "Use pelo menos 6 caracteres.").max(255),
 });
+
 export const studySchema = z.object({
   nome: z.string().trim().min(3).max(100),
   sigla: required
@@ -28,53 +31,183 @@ export const studySchema = z.object({
         (/^\d+$/.test(v) && Number(v) > 0 && Number(v) <= 2147483647),
       "Informe um inteiro positivo.",
     ),
+  estudoCego: z.boolean().default(false),
 });
+
 export const participantSchema = z.object({
   nome: z
     .string()
     .trim()
     .min(3)
-    .max(30, "O banco de dados aceita até 30 caracteres."),
+    .max(150, "O nome pode ter até 150 caracteres."),
   telefone: z
     .string()
-    .regex(/^\d{10,15}$/, "Informe de 10 a 15 dígitos, com DDD."),
+    .trim()
+    .refine(
+      (v) => v === "" || /^\d{10,15}$/.test(v),
+      "Informe de 10 a 15 dígitos, com DDD.",
+    ),
   sexo: z.enum(["MASCULINO", "FEMININO", "OUTRO"]),
   nascimento: z.iso
     .date("Informe uma data válida.")
     .refine((v) => v <= today(), "A data não pode ser futura."),
 });
+
 export const variableSchema = z
   .object({
     nome: z.string().trim().min(2).max(100),
     unidade: z.string().max(20, "O banco de dados aceita até 20 caracteres."),
-    dataType: z.enum(["numeric", "integer", "text", "boolean", "choice"]),
-    options: z.string().max(200),
+    dataType: z.enum([
+      "numeric",
+      "integer",
+      "text",
+      "boolean",
+      "choice",
+      "calculated",
+    ]),
+    allowMultiple: z.boolean().default(false),
+    options: z.string().max(4000).default(""),
+    formula: z.string().max(1000).default(""),
+    casasDecimais: z
+      .number()
+      .int("Informe um inteiro de 0 a 4.")
+      .min(0, "Informe entre 0 e 4 casas decimais.")
+      .max(4, "Informe entre 0 e 4 casas decimais.")
+      .default(2),
   })
-  .refine(
-    (v) =>
-      v.dataType !== "choice" ||
-      v.options.split(",").every((x) => x.trim().length > 0),
-    {
-      path: ["options"],
-      message: "Informe opções não vazias separadas por vírgula.",
-    },
-  );
+  .superRefine((v, ctx) => {
+    if (v.dataType === "choice") {
+      const raw = v.options.trim();
+      const parts = raw ? raw.split(/[,\n]/) : [];
+      if (
+        !raw ||
+        parts.length === 0 ||
+        parts.some((item) => item.trim().length === 0)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["options"],
+          message:
+            "Informe opções não vazias separadas por vírgula ou quebra de linha.",
+        });
+      }
+    }
+    if (v.dataType === "calculated") {
+      const formula = v.formula.trim();
+      if (!formula) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["formula"],
+          message: "Informe a fórmula da variável calculada.",
+        });
+      } else if (!/(\{v:\d+\}|idade_anos)/.test(formula)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["formula"],
+          message:
+            "Use ao menos uma variável no formato {v:ID} ou idade_anos.",
+        });
+      }
+    }
+  });
+
 export const visitTypeSchema = z.object({
   nome: z.string().trim().min(3).max(100),
   descricao: z.string().max(200),
 });
+
 export const visitSchema = z.object({
   tipoVisitaId: required.regex(/^\d+$/).refine((v) => Number(v) > 0),
   data: z.iso.date("Informe uma data válida."),
   notes: z.string().max(1000),
 });
+
+export const permissionRoleSchema = z.enum([
+  "study_admin",
+  "collector",
+  "interventionist",
+  "viewer",
+]);
+
 export const permissionSchema = z.object({
   usuarioId: required
     .regex(/^\d+$/, "Informe o ID numérico.")
     .refine((v) => Number(v) > 0),
-  papel: z.enum(["collector", "viewer"]),
+  papel: permissionRoleSchema,
 });
+
+export const groupSchema = z.object({
+  nome: z.string().trim().min(2).max(100),
+  descricaoMetodo: z.string().max(2000).default(""),
+});
+
+export const interventionSchema = z.object({
+  data: z.iso.date("Informe uma data válida."),
+  notas: z.string().max(1000).default(""),
+});
+
+export const emergencyUnblindSchema = z.object({
+  participacaoEstudoId: required
+    .regex(/^\d+$/, "Selecione um participante.")
+    .refine((v) => Number(v) > 0, "Selecione um participante."),
+  motivo: z
+    .string()
+    .trim()
+    .min(5, "Informe o motivo com pelo menos 5 caracteres.")
+    .max(1000),
+});
+
+export const publicCandidateSchema = z.object({
+  nome: z
+    .string()
+    .trim()
+    .min(3, "Informe seu nome completo.")
+    .max(150, "O nome pode ter até 150 caracteres."),
+  telefone: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === "" || /^\d{10,15}$/.test(v),
+      "Informe de 10 a 15 dígitos, com DDD.",
+    ),
+  email: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === "" || z.email().safeParse(v).success,
+      "Informe um email válido.",
+    ),
+  sexo: z.enum(["MASCULINO", "FEMININO", "OUTRO"]),
+  nascimento: z.iso
+    .date("Informe uma data válida.")
+    .refine((v) => v <= today(), "A data não pode ser futura."),
+});
+
 export function measurementSchema(variable: Variable) {
+  if (variable.dataType === "calculated") {
+    return z.object({
+      value: z.any().superRefine((_v, ctx) => {
+        ctx.addIssue({
+          code: "custom",
+          message: "Variáveis calculadas são preenchidas automaticamente.",
+        });
+      }),
+    });
+  }
+
+  if (variable.dataType === "choice" && variable.allowMultiple) {
+    const validOptions = variableOptions(variable);
+    return z.object({
+      value: z
+        .array(z.string())
+        .min(1, "Selecione ao menos uma opção.")
+        .refine(
+          (selected) => selected.every((item) => validOptions.includes(item)),
+          "Selecione apenas opções válidas.",
+        ),
+    });
+  }
+
   return z.object({
     value: z.string().superRefine((value, ctx) => {
       const fail = (message: string) =>
@@ -99,10 +232,7 @@ export function measurementSchema(variable: Variable) {
         fail("Selecione Sim ou Não.");
       else if (
         variable.dataType === "choice" &&
-        !variable.options
-          ?.split(",")
-          .map((v) => v.trim())
-          .includes(value)
+        !variableOptions(variable).includes(value)
       )
         fail("Selecione uma opção válida.");
       else if (variable.dataType === "text" && !value.trim())
@@ -110,7 +240,17 @@ export function measurementSchema(variable: Variable) {
     }),
   });
 }
-export const measurementBody = (variable: Variable, value: string) =>
-  ["numeric", "integer"].includes(variable.dataType)
+
+export function measurementBody(
+  variable: Variable,
+  value: string | string[],
+) {
+  if (variable.dataType === "choice" && variable.allowMultiple) {
+    return {
+      valorOpcoes: Array.isArray(value) ? value : parseOptionsList(value),
+    };
+  }
+  return ["numeric", "integer"].includes(variable.dataType)
     ? { valorNum: Number(value) }
-    : { valorText: value };
+    : { valorText: String(value) };
+}

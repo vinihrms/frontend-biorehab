@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ApiError, request } from "./api";
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -19,6 +20,7 @@ export const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 });
+
 export function useResource<T>(path: string, enabled = true) {
   return useQuery({
     queryKey: ["api", path],
@@ -33,6 +35,7 @@ export function useResource<T>(path: string, enabled = true) {
       : {}),
   });
 }
+
 export function useWrite() {
   const client = useQueryClient();
   return useMutation({
@@ -52,7 +55,9 @@ export function useWrite() {
           (query.queryKey[1] === "/usuarios"
             ? mutation.path.startsWith("/usuarios")
             : query.queryKey[1] === "/participantes"
-              ? mutation.path.startsWith("/participantes")
+              ? mutation.path.startsWith("/participantes") ||
+                mutation.path.includes("/converter") ||
+                mutation.path.includes("/importacao/confirmar")
               : true),
       }),
   });
