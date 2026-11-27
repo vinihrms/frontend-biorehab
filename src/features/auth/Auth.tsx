@@ -7,7 +7,12 @@ import {
 } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Brand, ErrorNotice, SchemaForm } from "../../components/ui";
+import {
+  Brand,
+  ErrorNotice,
+  SchemaForm,
+  UnioesteLogo,
+} from "../../components/ui";
 import { loginSchema, registerSchema } from "../../domain/schemas";
 import type { Session } from "../../domain/types";
 import {
@@ -192,7 +197,10 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   return (
     <div className="auth-background">
       <div className="auth-card">
-        <Brand />
+        <div className="auth-brand-header">
+          <Brand />
+          <UnioesteLogo className="auth-unioeste-logo" />
+        </div>
         {created ? (
           <>
             <div className="success-mark">✓</div>
@@ -254,7 +262,9 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             </p>
           </>
         )}
-        <p className="auth-footer">BIOREHAB LAB · COLETA E GESTÃO CIENTÍFICA</p>
+        <p className="auth-footer">
+          UNIOESTE · BIOREHAB LAB · COLETA E GESTÃO CIENTÍFICA
+        </p>
       </div>
     </div>
   );

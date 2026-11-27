@@ -71,6 +71,13 @@ export interface Session {
   token: string;
 }
 
+export interface StudySummary {
+  participacoesAtivas: number;
+  visitasAtivas: number;
+  candidatosPendentes: number;
+  ultimaVisitaEm: string | null;
+}
+
 export interface Study extends RecordBase {
   nome: string;
   sigla: string;
@@ -81,10 +88,68 @@ export interface Study extends RecordBase {
   cegamentoQuebradoEm?: string | null;
   cegamentoQuebradoPorId?: number | null;
   meuPapel?: Role | null;
+  resumo?: StudySummary;
   variaveis?: Variable[];
   tipoVisitas?: VisitType[];
   participacoes?: Participation[];
   permissoes?: Permission[];
+}
+
+export interface DashboardCounters {
+  estudosTotal: number;
+  estudosPorStatus: Record<Status, number>;
+  participantesBaseTotal: number;
+  visitasUltimos7Dias: number;
+  medicoesUltimos7Dias: number;
+}
+
+export interface DashboardPendingCandidateStudy {
+  estudoId: number;
+  sigla: string;
+  nome: string;
+  quantidade: number;
+}
+
+export interface DashboardRevealReadyStudy {
+  estudoId: number;
+  sigla: string;
+  nome: string;
+  status: Status;
+}
+
+export interface DashboardIncompleteStudy {
+  estudoId: number;
+  sigla: string;
+  nome: string;
+  faltaVariaveis: boolean;
+  faltaTiposVisita: boolean;
+}
+
+export interface DashboardPendencies {
+  usuariosPendentes: number | null;
+  candidatosPendentesTotal: number;
+  candidatosPorEstudo: DashboardPendingCandidateStudy[];
+  estudosProntosParaRevelacao: DashboardRevealReadyStudy[];
+  estudosPlanejamentoIncompletos: DashboardIncompleteStudy[];
+}
+
+export interface DashboardRecentVisit {
+  visitaId: number;
+  data: string;
+  estudoId: number;
+  estudoSigla: string;
+  estudoNome: string;
+  participanteId: number;
+  participanteCodigo: string;
+  tipoVisitaNome: string;
+}
+
+export interface DashboardData {
+  contadores: DashboardCounters;
+  pendencias: DashboardPendencies;
+  atividadeRecente: {
+    ultimasVisitas: DashboardRecentVisit[];
+  };
 }
 
 export interface Participant extends RecordBase {

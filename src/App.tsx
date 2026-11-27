@@ -12,7 +12,6 @@ import {
   BookMarked,
   BookOpen,
   Download,
-  FlaskConical,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -49,7 +48,7 @@ import { CatalogPage } from "./features/catalog/Catalog";
 import { CollectionPage } from "./features/collection/Collection";
 import { PendingUsersPage } from "./features/admin/PendingUsers";
 import { UserDetailPage, UsersLayout, UsersPage } from "./features/admin/Users";
-import { Brand, Empty } from "./components/ui";
+import { Brand, Empty, UnioesteLogo } from "./components/ui";
 import { queryClient } from "./lib/query";
 
 function Shell() {
@@ -121,9 +120,11 @@ function Shell() {
         </nav>
         <div className="sidebar-bottom">
           <div className="lab-note">
-            <FlaskConical size={19} />
+            <span className="lab-note-badge">
+              <UnioesteLogo variant="mark" className="lab-note-logo" />
+            </span>
             <div>
-              <strong>BioRehab Lab</strong>
+              <strong>BioRehab Lab · Unioeste</strong>
               <p>Ciência que move pessoas.</p>
             </div>
           </div>
@@ -144,6 +145,16 @@ function Shell() {
             >
               <Menu />
             </button>
+            <Link
+              to="/"
+              className="mobile-only topbar-mobile-brand"
+              aria-label="RehabDATA Unioeste início"
+            >
+              <UnioesteLogo variant="mark" className="topbar-u-logo" />
+              <span>
+                Rehab<span className="text-teal-700">DATA</span>
+              </span>
+            </Link>
             <p className="header-caption">
               PLATAFORMA DE PESQUISA <span>/</span>{" "}
               {location.pathname.startsWith("/estudos")
@@ -177,8 +188,8 @@ function Shell() {
           <Outlet />
         </main>
         <footer className="workspace-footer">
-          <span>RehabDATA · BioRehab Lab</span>
-          <span>Pesquisa em movimento.</span>
+          <span>RehabDATA · BioRehab Lab · Unioeste</span>
+          <span>Universidade Estadual do Oeste do Paraná</span>
         </footer>
       </div>
     </div>

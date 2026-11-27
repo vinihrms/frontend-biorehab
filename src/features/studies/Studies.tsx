@@ -15,11 +15,17 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarDays,
+  Download,
   EyeOff,
+  FileSpreadsheet,
+  Info,
+  Layers,
   LoaderCircle,
   Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
+  UserPlus,
   Users,
 } from "lucide-react";
 import {
@@ -30,10 +36,12 @@ import {
   Modal,
   PageTitle,
   QueryState,
+  UnioesteLogo,
 } from "../../components/ui";
 import { useResource, useWrite } from "../../lib/query";
 import { ApiError, request } from "../../lib/api";
 import { useAuth } from "../auth/Auth";
+import { DashboardSection } from "./DashboardSection";
 import { studySchema } from "../../domain/schemas";
 import {
   active,
@@ -230,6 +238,17 @@ export function StudyForm({
 }
 
 function StudyCard({ study }: { study: Study }) {
+  const summary = study.resumo;
+  const progressPct =
+    summary && study.metaParticipantes
+      ? Math.min(
+          100,
+          Math.round(
+            (summary.participacoesAtivas / study.metaParticipantes) * 100,
+          ),
+        )
+      : null;
+
   return (
     <article className="study-card">
       <div className="flex justify-between items-center gap-3">
@@ -237,6 +256,11 @@ function StudyCard({ study }: { study: Study }) {
           <BookOpen size={23} />
         </span>
         <div className="actions">
+          {study.meuPapel && (
+            <span className="badge badge-role">
+              {roleLabels[study.meuPapel]}
+            </span>
+          )}
           {study.estudoCego && (
             <span
               className={`badge ${study.cegamentoQuebradoEm ? "badge-info" : "badge-warn"}`}
@@ -253,6 +277,33 @@ function StudyCard({ study }: { study: Study }) {
       <p className="study-description">
         {study.descricao || "Este estudo ainda não possui descrição."}
       </p>
+      {summary && summary.candidatosPendentes > 0 && (
+        <Link
+          to={`/estudos/${study.id}/recrutamento`}
+          className="study-pending-link"
+        >
+          <UserPlus size={13} />
+          {summary.candidatosPendentes === 1
+            ? "1 candidato pendente"
+            : `${summary.candidatosPendentes} candidatos pendentes`}
+        </Link>
+      )}
+      {summary && study.metaParticipantes ? (
+        <div className="study-progress">
+          <div className="study-progress-header">
+            <span>Participantes</span>
+            <strong>
+              {summary.participacoesAtivas} / {study.metaParticipantes} ·{" "}
+              {progressPct}%
+            </strong>
+          </div>
+          <progress
+            max={study.metaParticipantes}
+            value={summary.participacoesAtivas}
+            aria-label={`Progresso de participantes de ${study.nome}`}
+          />
+        </div>
+      ) : null}
       <div className="study-counts">
         <span>
           <SlidersHorizontal size={15} />
@@ -262,10 +313,24 @@ function StudyCard({ study }: { study: Study }) {
           <CalendarDays size={15} />
           {active(study.tipoVisitas).length} tipos de visita
         </span>
+        {summary && !study.metaParticipantes && (
+          <span>
+            <Users size={15} />
+            {summary.participacoesAtivas} participantes
+          </span>
+        )}
+        {summary && (
+          <span>
+            <FileSpreadsheet size={15} />
+            {summary.visitasAtivas} visitas
+          </span>
+        )}
       </div>
       <div className="card-bottom">
         <span className="muted text-xs">
-          Criado em {formatDate(study.createdAt)}
+          {summary?.ultimaVisitaEm
+            ? `Última coleta em ${formatDate(summary.ultimaVisitaEm)}`
+            : `Criado em ${formatDate(study.createdAt)}`}
         </span>
         <Link to={`/estudos/${study.id}`} className="text-link">
           Detalhes <ArrowUpRight size={17} />
@@ -325,46 +390,20 @@ export function StudiesPage({
           <>
             <section className="welcome-banner">
               <div>
-                <p className="eyebrow">CONHECIMENTO QUE TRANSFORMA</p>
+                <p className="eyebrow">
+                  UNIOESTE · BIOREHAB LAB · CONHECIMENTO QUE TRANSFORMA
+                </p>
                 <h2>
                   Da primeira pergunta
                   <br />à próxima descoberta.
                 </h2>
                 <p>Seus estudos, participantes e coletas em um só lugar.</p>
               </div>
-              <div className="banner-art" aria-hidden="true">
-                <FlaskArt />
+              <div className="banner-logo-card">
+                <UnioesteLogo className="banner-unioeste-logo" />
               </div>
             </section>
-            <div className="stats-grid">
-              {[
-                {
-                  label: "Estudos acessíveis",
-                  value: studies.length,
-                  icon: <BookOpen />,
-                },
-                {
-                  label: "Em andamento",
-                  value: studies.filter((s) => s.status === "EM_ANDAMENTO")
-                    .length,
-                  icon: <Users />,
-                },
-                {
-                  label: "Em planejamento",
-                  value: studies.filter((s) => s.status === "PLANEJAMENTO")
-                    .length,
-                  icon: <SlidersHorizontal />,
-                },
-              ].map((s) => (
-                <div className="stat" key={s.label}>
-                  <span className="stat-icon">{s.icon}</span>
-                  <div>
-                    <p className="muted">{s.label}</p>
-                    <strong>{s.value}</strong>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <DashboardSection studies={studies} />
           </>
         )}
         <div className="section-heading">
@@ -461,22 +500,6 @@ export function StudiesPage({
   );
 }
 
-function FlaskArt() {
-  return (
-    <svg viewBox="0 0 180 160" fill="none">
-      <circle cx="90" cy="80" r="70" stroke="currentColor" opacity=".2" />
-      <circle cx="90" cy="80" r="50" stroke="currentColor" opacity=".2" />
-      <path
-        d="M73 30h34m-26 0v44l-28 43c-5 8 0 17 10 17h57c10 0 15-9 10-17l-30-43V30M68 99h47"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      <circle cx="82" cy="116" r="4" fill="currentColor" />
-      <circle cx="100" cy="108" r="3" fill="currentColor" />
-    </svg>
-  );
-}
 
 export interface StudyContext {
   study: Study;
@@ -608,27 +631,28 @@ export function StudyLayout() {
           <ErrorNotice error={permissions.error} />
           <nav className="tabs" aria-label="Seções do estudo">
             {[
-              ["", "Informações"],
-              ["participantes", "Participantes"],
-              ["variaveis", "Variáveis"],
-              ["tipos-visita", "Tipos de visita"],
+              { path: "", label: "Informações", icon: Info },
+              { path: "participantes", label: "Participantes", icon: Users },
+              { path: "variaveis", label: "Variáveis", icon: SlidersHorizontal },
+              { path: "tipos-visita", label: "Tipos de visita", icon: CalendarDays },
               ...(showInterventionsTab
-                ? [["intervencoes", "Grupos e intervenções"]]
+                ? [{ path: "intervencoes", label: "Grupos e intervenções", icon: Layers }]
                 : []),
-              ["recrutamento", "Recrutamento"],
-              ["exportacao", "Exportação"],
+              { path: "recrutamento", label: "Recrutamento", icon: UserPlus },
+              { path: "exportacao", label: "Exportação", icon: Download },
               ...(manage
                 ? [
-                    ["importacao", "Importação"],
-                    ["permissoes", "Permissões"],
+                    { path: "importacao", label: "Importação", icon: FileSpreadsheet },
+                    { path: "permissoes", label: "Permissões", icon: ShieldCheck },
                   ]
                 : []),
-            ].map(([path, label]) => (
+            ].map(({ path, label, icon: Icon }) => (
               <NavLink
                 key={path}
                 end={path === ""}
                 to={`/estudos/${id}${path ? `/${path}` : ""}`}
               >
+                <Icon size={15} />
                 {label}
               </NavLink>
             ))}

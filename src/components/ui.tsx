@@ -13,6 +13,8 @@ import {
 import { ApiError } from "../lib/api";
 import { statusLabels, type Status } from "../domain/types";
 import { useWrite } from "../lib/query";
+import unioesteLogoFull from "../Logo_unioeste.png";
+import unioesteLogoMark from "../Logo_unioeste_u.png";
 
 export function Brand() {
   return (
@@ -26,6 +28,54 @@ export function Brand() {
     </span>
   );
 }
+
+/**
+ * Logo institucional da Unioeste.
+ * - "responsive": logo completa no desktop e corte apenas do "U" no mobile.
+ * - "full": sempre logo completa.
+ * - "mark": apenas o símbolo "U" (ideal para espaços compactos / mobile).
+ */
+export function UnioesteLogo({
+  variant = "responsive",
+  className = "",
+}: {
+  variant?: "responsive" | "full" | "mark";
+  className?: string;
+}) {
+  if (variant === "full") {
+    return (
+      <img
+        src={unioesteLogoFull}
+        alt="Unioeste — Universidade Estadual do Oeste do Paraná"
+        className={`unioeste-logo-img ${className}`.trim()}
+      />
+    );
+  }
+  if (variant === "mark") {
+    return (
+      <img
+        src={unioesteLogoMark}
+        alt="Unioeste"
+        className={`unioeste-logo-img ${className}`.trim()}
+      />
+    );
+  }
+  return (
+    <span className={`unioeste-logo-responsive ${className}`.trim()}>
+      <img
+        src={unioesteLogoFull}
+        alt="Unioeste — Universidade Estadual do Oeste do Paraná"
+        className="unioeste-logo-full"
+      />
+      <img
+        src={unioesteLogoMark}
+        alt="Unioeste"
+        className="unioeste-logo-mark"
+      />
+    </span>
+  );
+}
+
 export function PageTitle({
   title,
   description,
@@ -38,7 +88,7 @@ export function PageTitle({
   return (
     <div className="page-heading">
       <div>
-        <p className="eyebrow">BIOREHAB LAB / REHABDATA</p>
+        <p className="eyebrow">UNIOESTE · BIOREHAB LAB / REHABDATA</p>
         <h1>{title}</h1>
         {description && <p className="muted mt-2">{description}</p>}
       </div>

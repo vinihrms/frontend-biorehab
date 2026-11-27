@@ -20,6 +20,7 @@ import {
   ErrorNotice,
   Modal,
   QueryState,
+  UnioesteLogo,
 } from "../../components/ui";
 import { publicCandidateSchema } from "../../domain/schemas";
 import {
@@ -758,7 +759,10 @@ export function PublicRecruitmentPage() {
   return (
     <div className="auth-background">
       <div className="public-card">
-        <Brand />
+        <div className="auth-brand-header">
+          <Brand />
+          <UnioesteLogo className="auth-unioeste-logo" />
+        </div>
         {formQuery.isPending ? (
           <div className="loading" role="status">
             <LoaderCircle className="animate-spin" /> Carregando formulário…
