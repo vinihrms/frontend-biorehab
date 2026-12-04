@@ -359,12 +359,16 @@ export function ConfirmAction({
   method = "DELETE",
   label = "Excluir",
   description = "O registro será enviado para os excluídos e poderá ser restaurado.",
+  disabled = false,
+  title,
   onDone,
 }: {
   path: string;
   method?: string;
   label?: string;
   description?: string;
+  disabled?: boolean;
+  title?: string;
   onDone?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -372,8 +376,12 @@ export function ConfirmAction({
   return (
     <>
       <button
+        type="button"
         className={`btn small ${method === "DELETE" ? "danger-ghost" : "secondary"}`}
+        disabled={disabled}
+        title={title}
         onClick={() => {
+          if (disabled) return;
           mutation.reset();
           setOpen(true);
         }}

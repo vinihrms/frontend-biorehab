@@ -311,4 +311,86 @@ describe("funcionalidades v2 BioRehabLab", () => {
     );
     expect(await screen.findByText("Pós-intervenção")).toBeInTheDocument();
   });
+
+  it("desabilita botão de conversão após converter candidato e quando já possui participanteId", async () => {
+    mockApi({
+      "/api/estudos/7": studyRunning,
+      "/api/estudos/7/recrutamento": {
+        id: 1,
+        estudoId: 7,
+        tokenPublico: "tok123",
+        ativo: true,
+        titulo: "Recrutamento",
+        camposTriagem: [],
+      },
+      "/api/estudos/7/candidatos": [
+        {
+          id: 10,
+          estudoId: 7,
+          nome: "Maria Nova",
+          telefone: null,
+          email: "maria@example.com",
+          sexo: "FEMININO",
+          nascimento: "1992-03-15",
+          status: "PENDENTE",
+          createdAt: "2026-11-20T10:00:00Z",
+        },
+        {
+          id: 11,
+          estudoId: 7,
+          nome: "João Já Convertido",
+          telefone: null,
+          email: null,
+          sexo: "MASCULINO",
+          nascimento: "1990-01-10",
+          status: "APROVADO",
+          participanteId: 55,
+          createdAt: "2026-11-19T10:00:00Z",
+        },
+      ],
+      "/api/estudos/7/candidatos/10/converter": {
+        participante: { id: 56 },
+        participacaoEstudo: { id: 88 },
+      },
+    });
+
+    mount("/estudos/7/recrutamento");
+    const user = userEvent.setup();
+
+    const convertBtn = await screen.findByRole("button", {
+      name: "Converter em participante",
+    });
+    const alreadyConvertedBtns = screen.getAllByRole("button", {
+      name: "Já convertido",
+    });
+    expect(alreadyConvertedBtns).toHaveLength(1);
+    expect(alreadyConvertedBtns[0]).toBeDisabled();
+
+    await user.click(convertBtn);
+    const confirmBtns = await screen.findAllByRole("button", {
+      name: "Converter em participante",
+    });
+    await user.click(confirmBtns[confirmBtns.length - 1]);
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === "/api/estudos/7/candidatos/10/converter",
+        ),
+      ).toBe(true),
+    );
+
+    await waitFor(() => {
+      const disabledBtns = screen.getAllByRole("button", {
+        name: "Já convertido",
+      });
+      expect(disabledBtns).toHaveLength(2);
+      disabledBtns.forEach((btn) => expect(btn).toBeDisabled());
+    });
+    expect(
+      screen.queryByRole("button", { name: "Converter em participante" }),
+    ).not.toBeInTheDocument();
+  });
 });

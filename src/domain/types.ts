@@ -305,6 +305,11 @@ export interface StudyCandidate extends RecordBase {
   notasContato?: string | null;
   participanteId?: number | null;
   participacaoEstudoId?: number | null;
+  participacaoId?: number | null;
+  convertidoEm?: string | null;
+  convertido?: boolean | null;
+  participante?: { id: number } | null;
+  participacaoEstudo?: { id: number } | null;
 }
 
 export interface ImportSuggestion {

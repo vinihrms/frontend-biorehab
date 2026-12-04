@@ -53,6 +53,18 @@ function formatAnswer(val: unknown): string {
   return String(val);
 }
 
+function isCandidateConverted(c: StudyCandidate): boolean {
+  return Boolean(
+    c.participacaoEstudoId != null ||
+      c.participanteId != null ||
+      c.participacaoId != null ||
+      c.convertidoEm != null ||
+      c.convertido === true ||
+      c.participante != null ||
+      c.participacaoEstudo != null,
+  );
+}
+
 export function RecruitmentPage() {
   const { study, manage, canLink, planning, collecting } = useStudy();
   const write = useWrite();
@@ -95,6 +107,7 @@ export function RecruitmentPage() {
   const [editStatus, setEditStatus] = useState<CandidateStatus>("PENDENTE");
   const [editNotes, setEditNotes] = useState("");
   const [viewAnswers, setViewAnswers] = useState<StudyCandidate | null>(null);
+  const [convertedIds, setConvertedIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (formQuery.isPending) return;
@@ -458,78 +471,99 @@ export function RecruitmentPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {candidatesQuery.data.map((c) => (
-                    <tr key={c.id}>
-                      <td>
-                        <strong>{c.nome}</strong>
-                        <p className="muted text-xs">
-                          Inscrito em {formatDate(c.createdAt)}
-                        </p>
-                      </td>
-                      <td>
-                        <div>{c.telefone || "—"}</div>
-                        {c.email && (
-                          <div className="muted text-xs">{c.email}</div>
-                        )}
-                      </td>
-                      <td>
-                        <div>{sexLabels[c.sexo]}</div>
-                        <div className="muted text-xs">
-                          Nasc.: {formatDate(c.nascimento)}
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${statusBadgeClass[c.status] || ""}`}
-                        >
-                          {candidateStatusLabels[c.status] || c.status}
-                        </span>
-                        {c.participacaoEstudoId && (
-                          <p className="muted text-xs mt-1">
-                            Convertido em participante
+                  {candidatesQuery.data.map((c) => {
+                    const convertedKey = `${study.id}-${c.id}`;
+                    const converted =
+                      isCandidateConverted(c) ||
+                      convertedIds.includes(convertedKey);
+                    return (
+                      <tr key={c.id}>
+                        <td>
+                          <strong>{c.nome}</strong>
+                          <p className="muted text-xs">
+                            Inscrito em {formatDate(c.createdAt)}
                           </p>
-                        )}
-                      </td>
-                      <td className="whitespace-pre-wrap">
-                        {c.notasContato || "—"}
-                      </td>
-                      <td>
-                        <div className="actions">
-                          <button
-                            className="btn small secondary"
-                            onClick={() => setViewAnswers(c)}
+                        </td>
+                        <td>
+                          <div>{c.telefone || "—"}</div>
+                          {c.email && (
+                            <div className="muted text-xs">{c.email}</div>
+                          )}
+                        </td>
+                        <td>
+                          <div>{sexLabels[c.sexo]}</div>
+                          <div className="muted text-xs">
+                            Nasc.: {formatDate(c.nascimento)}
+                          </div>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${statusBadgeClass[c.status] || ""}`}
                           >
-                            Triagem
-                          </button>
-                          {canLink && (
-                            <>
-                              <button
-                                className="btn small secondary"
-                                onClick={() => {
-                                  setEditCandidate(c);
-                                  setEditStatus(c.status);
-                                  setEditNotes(c.notasContato || "");
-                                  write.reset();
-                                }}
-                              >
-                                Atualizar
-                              </button>
-                              {collecting &&
-                                !c.participacaoEstudoId &&
-                                c.status !== "RECUSADO" && (
+                            {candidateStatusLabels[c.status] || c.status}
+                          </span>
+                          {converted && (
+                            <p className="muted text-xs mt-1">
+                              Convertido em participante
+                            </p>
+                          )}
+                        </td>
+                        <td className="whitespace-pre-wrap">
+                          {c.notasContato || "—"}
+                        </td>
+                        <td>
+                          <div className="actions">
+                            <button
+                              className="btn small secondary"
+                              onClick={() => setViewAnswers(c)}
+                            >
+                              Triagem
+                            </button>
+                            {canLink && (
+                              <>
+                                <button
+                                  className="btn small secondary"
+                                  onClick={() => {
+                                    setEditCandidate(c);
+                                    setEditStatus(c.status);
+                                    setEditNotes(c.notasContato || "");
+                                    write.reset();
+                                  }}
+                                >
+                                  Atualizar
+                                </button>
+                                {collecting && c.status !== "RECUSADO" && (
                                   <ConfirmAction
                                     path={`/estudos/${study.id}/candidatos/${c.id}/converter`}
                                     method="POST"
-                                    label="Converter em participante"
+                                    label={
+                                      converted
+                                        ? "Já convertido"
+                                        : "Converter em participante"
+                                    }
                                     description={`Criar cadastro de participante e vincular ${c.nome} automaticamente ao estudo?`}
+                                    disabled={converted}
+                                    title={
+                                      converted
+                                        ? "Candidato já convertido em participante"
+                                        : undefined
+                                    }
+                                    onDone={() =>
+                                      setConvertedIds((prev) =>
+                                        prev.includes(convertedKey)
+                                          ? prev
+                                          : [...prev, convertedKey],
+                                      )
+                                    }
                                   />
                                 )}
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
