@@ -35,6 +35,10 @@ const ACTION_LABELS: Record<string, string> = {
   CLINICAL_MEASUREMENT_RESTORED: "Medição restaurada",
   INTERVENTION_UPDATED: "Intervenção editada",
   INTERVENTION_DELETED: "Intervenção excluída",
+  TCLE_ACCEPTED: "Aceite de TCLE registrado",
+  TCLE_REVOKED: "Revogação de TCLE registrada",
+  STUDY_ANONYMIZED: "Estudo anonimizado irreversivelmente",
+  CANDIDATES_PURGED: "Expurgo automático de candidatos",
 };
 
 interface PaginatedAuditResponse {
@@ -254,6 +258,20 @@ export function AuditPage() {
                     <dt>Exportações auditadas</dt>
                     <dd>{report.data.conformidadeLgpd.exportacoes.length}</dd>
                   </div>
+                  {report.data.conformidadeLgpd.tcle && (
+                    <div>
+                      <dt>Cobertura de TCLE</dt>
+                      <dd>
+                        {report.data.conformidadeLgpd.tcle.comAceiteTcle}/
+                        {report.data.conformidadeLgpd.tcle.totalParticipacoes}{" "}
+                        aceito(s) ·{" "}
+                        {report.data.conformidadeLgpd.tcle.pendentesTcle}{" "}
+                        pendente(s) ·{" "}
+                        {report.data.conformidadeLgpd.tcle.revogadosTcle}{" "}
+                        revogado(s)
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Anonimização pós-guarda</dt>
                     <dd>
@@ -262,6 +280,21 @@ export function AuditPage() {
                         : "Não acionada"}
                     </dd>
                   </div>
+                  {report.data.conformidadeLgpd.consort && (
+                    <div>
+                      <dt>Contadores CONSORT</dt>
+                      <dd>
+                        {report.data.conformidadeLgpd.consort.inscritos}{" "}
+                        inscrito(s) ·{" "}
+                        {report.data.conformidadeLgpd.consort.aprovados}{" "}
+                        aprovado(s) ·{" "}
+                        {report.data.conformidadeLgpd.consort.recusados}{" "}
+                        recusado(s) ·{" "}
+                        {report.data.conformidadeLgpd.consort.expurgados}{" "}
+                        expurgado(s)
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </section>
             </div>

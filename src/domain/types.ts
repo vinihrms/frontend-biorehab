@@ -88,6 +88,13 @@ export interface Study extends RecordBase {
   estudoCego?: boolean;
   cegamentoQuebradoEm?: string | null;
   cegamentoQuebradoPorId?: number | null;
+  anonimizadoEm?: string | null;
+  anonimizadoPorId?: number | null;
+  consortInscritos?: number;
+  consortAprovados?: number;
+  consortRecusados?: number;
+  consortExpurgados?: number;
+  ultimoExpurgoEm?: string | null;
   meuPapel?: Role | null;
   resumo?: StudySummary;
   variaveis?: Variable[];
@@ -165,6 +172,12 @@ export interface Participation extends RecordBase {
   participanteId?: number | null;
   codigo: string;
   sexoCongelado?: "MASCULINO" | "FEMININO" | "OUTRO" | null;
+  anonimizadoEm?: string | null;
+  tcleVersao?: string | null;
+  tcleAceitoEm?: string | null;
+  tcleRevogadoEm?: string | null;
+  tcleRevogadoPorId?: number | null;
+  tcleMotivoRevogacao?: string | null;
   participante?: Participant | null;
 }
 
@@ -263,11 +276,23 @@ export interface AuditIntegrityReport {
       linhas: number | null;
       sha256: string | null;
     }>;
-    tcle: unknown;
+    tcle: {
+      totalParticipacoes: number;
+      comAceiteTcle: number;
+      pendentesTcle: number;
+      revogadosTcle: number;
+    } | null;
     anonimizacao: {
       anonimizado: boolean;
       anonimizadoEm: string | null;
     };
+    consort?: {
+      inscritos: number;
+      aprovados: number;
+      recusados: number;
+      expurgados: number;
+      ultimoExpurgoEm: string | null;
+    } | null;
   };
 }
 
@@ -299,6 +324,7 @@ export interface Visit extends RecordBase {
   notes: string | null;
   tipoVisitaId: number;
   participacaoEstudoId: number;
+  idadeAnosCongelada?: number | null;
   tipoVisita?: VisitType;
 }
 
@@ -374,6 +400,15 @@ export interface CatalogVisitType extends RecordBase {
   descricao: string | null;
 }
 
+export interface ConsortMetrics {
+  inscritos: number;
+  aprovados: number;
+  recusados: number;
+  expurgados: number;
+  ultimoExpurgoEm: string | null;
+  ativosPorStatus: Record<CandidateStatus, number>;
+}
+
 export interface RecruitmentField {
   id: string;
   label: string;
@@ -389,6 +424,10 @@ export interface RecruitmentForm {
   ativo: boolean;
   titulo: string;
   descricao?: string | null;
+  estudoCaae?: string | null;
+  tcleVersao?: string | null;
+  tcleTexto?: string | null;
+  tcleUrl?: string | null;
   camposTriagem: RecruitmentField[];
   estudo?: {
     id: number;
@@ -405,6 +444,8 @@ export interface StudyCandidate extends RecordBase {
   email?: string | null;
   sexo: "MASCULINO" | "FEMININO" | "OUTRO";
   nascimento: string;
+  tcleVersao?: string | null;
+  tcleAceitoEm?: string | null;
   respostasTriagem?: Record<string, unknown>;
   status: CandidateStatus;
   notasContato?: string | null;

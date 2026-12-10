@@ -217,6 +217,10 @@ export function AppRoutes() {
               path="participantes/visitas/:participantId"
               element={<CollectionPage />}
             />
+            <Route
+              path="participantes/visitas/p/:participationId"
+              element={<CollectionPage />}
+            />
             <Route path="variaveis" element={<VariablesPage />} />
             <Route path="tipos-visita" element={<VisitTypesPage />} />
             <Route path="intervencoes" element={<InterventionsPage />} />

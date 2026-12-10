@@ -30,6 +30,7 @@ import {
   recruitmentFieldTypeLabels,
   sexLabels,
   type CandidateStatus,
+  type ConsortMetrics,
   type RecruitmentField,
   type RecruitmentFieldType,
   type RecruitmentForm,
@@ -93,10 +94,28 @@ export function RecruitmentPage() {
   const candidatesQuery = useResource<StudyCandidate[]>(
     `/estudos/${study.id}/candidatos${statusFilter ? `?status=${statusFilter}` : ""}`,
   );
+  const consortQuery = useQuery({
+    queryKey: ["api", `/estudos/${study.id}/recrutamento/consort`],
+    retry: false,
+    queryFn: async ({ signal }) => {
+      try {
+        return await request<ConsortMetrics>(
+          `/estudos/${study.id}/recrutamento/consort`,
+          { signal },
+        );
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+  });
 
   const [ativo, setAtivo] = useState(true);
   const [titulo, setTitulo] = useState("");
   const [descricao, setDescricao] = useState("");
+  const [tcleVersao, setTcleVersao] = useState("v1.0");
+  const [tcleTexto, setTcleTexto] = useState("");
+  const [tcleUrl, setTcleUrl] = useState("");
   const [campos, setCampos] = useState<
     Array<RecruitmentField & { opcoesText: string }>
   >([]);
@@ -117,6 +136,9 @@ export function RecruitmentPage() {
       setAtivo(Boolean(formQuery.data.ativo));
       setTitulo(formQuery.data.titulo || study.nome);
       setDescricao(formQuery.data.descricao || "");
+      setTcleVersao(formQuery.data.tcleVersao || "v1.0");
+      setTcleTexto(formQuery.data.tcleTexto || "");
+      setTcleUrl(formQuery.data.tcleUrl || "");
       setCampos(
         (formQuery.data.camposTriagem || []).map((c) => ({
           ...c,
@@ -128,6 +150,9 @@ export function RecruitmentPage() {
       setAtivo(true);
       setTitulo(`Inscrição — ${study.nome}`);
       setDescricao(study.descricao || "");
+      setTcleVersao("v1.0");
+      setTcleTexto("");
+      setTcleUrl("");
       setCampos([]);
       setInitialized(true);
     }
@@ -185,6 +210,9 @@ export function RecruitmentPage() {
         ativo,
         titulo: titulo.trim() || study.nome,
         descricao: descricao.trim() || undefined,
+        tcleVersao: tcleVersao.trim() || "v1.0",
+        tcleTexto: tcleTexto.trim() || null,
+        tcleUrl: tcleUrl.trim() || null,
         camposTriagem,
       },
     });
@@ -286,6 +314,53 @@ export function RecruitmentPage() {
                     value={descricao}
                     onChange={(e) => setDescricao(e.target.value)}
                   />
+                </div>
+
+                <div className="panel">
+                  <h3>Termo de Consentimento Livre e Esclarecido (TCLE)</h3>
+                  <p className="muted text-xs mb-3">
+                    Exibido com aceite obrigatório antes do envio da inscrição
+                    pública (LGPD Art. 7º e 11).
+                  </p>
+                  <div className="form-fields">
+                    <div className="option-grid">
+                      <div className="field">
+                        <label htmlFor="rec-tcle-versao">Versão do TCLE</label>
+                        <input
+                          id="rec-tcle-versao"
+                          value={tcleVersao}
+                          maxLength={30}
+                          onChange={(e) => setTcleVersao(e.target.value)}
+                          placeholder="v1.0"
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="rec-tcle-url">
+                          Link para PDF completo do TCLE (opcional)
+                        </label>
+                        <input
+                          id="rec-tcle-url"
+                          type="url"
+                          value={tcleUrl}
+                          maxLength={500}
+                          onChange={(e) => setTcleUrl(e.target.value)}
+                          placeholder="https://..."
+                        />
+                      </div>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="rec-tcle-texto">
+                        Texto / resumo do TCLE exibido ao voluntário (opcional)
+                      </label>
+                      <textarea
+                        id="rec-tcle-texto"
+                        rows={4}
+                        value={tcleTexto}
+                        onChange={(e) => setTcleTexto(e.target.value)}
+                        placeholder="Descreva objetivos da pesquisa, finalidade dos dados clínicos e direitos de revogação pela LGPD..."
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div>
@@ -457,6 +532,35 @@ export function RecruitmentPage() {
             </select>
           </label>
         </div>
+
+        {consortQuery.data && (
+          <div className="panel mb-4">
+            <p className="eyebrow">MÉTRICAS CONSORT (RETENÇÃO LGPD)</p>
+            <dl className="details-grid mt-2">
+              <div>
+                <dt>Total inscritos</dt>
+                <dd>{consortQuery.data.inscritos}</dd>
+              </div>
+              <div>
+                <dt>Aprovados</dt>
+                <dd>{consortQuery.data.aprovados}</dd>
+              </div>
+              <div>
+                <dt>Recusados</dt>
+                <dd>{consortQuery.data.recusados}</dd>
+              </div>
+              <div>
+                <dt>Expurgados (retenção)</dt>
+                <dd>
+                  {consortQuery.data.expurgados}
+                  {consortQuery.data.ultimoExpurgoEm
+                    ? ` (último em ${formatDate(consortQuery.data.ultimoExpurgoEm)})`
+                    : ""}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
 
         <QueryState query={candidatesQuery}>
           {candidatesQuery.data?.length ? (
@@ -679,6 +783,7 @@ interface PublicCandidateValues {
   email: string;
   sexo: "MASCULINO" | "FEMININO" | "OUTRO";
   nascimento: string;
+  aceiteTcle: boolean;
 }
 
 export function PublicRecruitmentPage() {
@@ -712,6 +817,7 @@ export function PublicRecruitmentPage() {
       email: "",
       sexo: "FEMININO",
       nascimento: "",
+      aceiteTcle: false,
     },
   });
 
@@ -783,6 +889,7 @@ export function PublicRecruitmentPage() {
           email: values.email.trim() || null,
           sexo: values.sexo,
           nascimento: values.nascimento,
+          aceiteTcle: true,
           respostasTriagem,
         },
       });
@@ -1008,6 +1115,49 @@ export function PublicRecruitmentPage() {
                     )}
                   </div>
                 ))}
+
+                <div className="panel">
+                  <p className="eyebrow">
+                    CONSENTIMENTO LGPD · TCLE{" "}
+                    {formQuery.data.tcleVersao || "v1.0"}
+                    {formQuery.data.estudoCaae
+                      ? ` · CAAE ${formQuery.data.estudoCaae}`
+                      : ""}
+                  </p>
+                  <p className="muted text-sm mt-2 whitespace-pre-wrap">
+                    {formQuery.data.tcleTexto ||
+                      "Declaro que compreendi os objetivos desta triagem de pesquisa científica, autorizo o tratamento dos meus dados pessoais e de saúde exclusivamente para avaliação de elegibilidade e contato pela equipe do estudo, podendo revogar meu consentimento a qualquer momento."}
+                  </p>
+                  {formQuery.data.tcleUrl && (
+                    <p className="mt-2">
+                      <a
+                        className="text-link"
+                        href={formQuery.data.tcleUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Ler documento completo do TCLE
+                      </a>
+                    </p>
+                  )}
+                  <label className="checkbox mt-3">
+                    <input
+                      type="checkbox"
+                      disabled={isSubmitting}
+                      aria-invalid={!!errors.aceiteTcle}
+                      {...register("aceiteTcle")}
+                    />
+                    <span>
+                      Li e aceito o Termo de Consentimento Livre e Esclarecido
+                      (TCLE) *
+                    </span>
+                  </label>
+                  {errors.aceiteTcle && (
+                    <span className="field-error">
+                      {errors.aceiteTcle.message}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {triageError && (

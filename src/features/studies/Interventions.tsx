@@ -65,13 +65,20 @@ function InterventionSessionsModal({
             Grupo: <strong>{groupName || "Não definido"}</strong>
           </p>
         </div>
-        {!readOnly && (
+        {!readOnly && !participation.tcleRevogadoEm && (
           <button className="btn small" onClick={() => setEdit("new")}>
             <Plus size={15} />
             Nova sessão
           </button>
         )}
       </div>
+      {participation.tcleRevogadoEm && (
+        <p className="notice error mb-4">
+          Consentimento (TCLE) revogado em{" "}
+          {formatDate(participation.tcleRevogadoEm)} — novas sessões de
+          intervenção estão bloqueadas.
+        </p>
+      )}
 
       <QueryState query={query}>
         {query.data?.length ? (
@@ -858,7 +865,10 @@ export function InterventionsPage() {
         <InterventionSessionsModal
           participation={sessionsTarget.participation}
           groupName={sessionsTarget.groupName}
-          readOnly={!canManageAllocations}
+          readOnly={
+            !canManageAllocations ||
+            Boolean(sessionsTarget.participation.tcleRevogadoEm)
+          }
           onClose={() => setSessionsTarget(null)}
         />
       )}

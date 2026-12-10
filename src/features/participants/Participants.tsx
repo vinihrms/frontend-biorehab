@@ -11,11 +11,12 @@ import {
   QueryState,
   SchemaForm,
 } from "../../components/ui";
-import { participantSchema } from "../../domain/schemas";
+import { participantSchema, tcleAcceptSchema, tcleRevokeSchema } from "../../domain/schemas";
 import {
   dateOnly,
   formatDate,
   sexLabels,
+  today,
   type Participant,
   type Participation,
 } from "../../domain/types";
@@ -110,6 +111,10 @@ export function StudyParticipants() {
   const [trash, setTrash] = useState(false);
   const [add, setAdd] = useState(false);
   const [search, setSearch] = useState("");
+  const [tcleModal, setTcleModal] = useState<{
+    mode: "accept" | "revoke";
+    participation: Participation;
+  } | null>(null);
   const path = `/estudos/${study.id}/participantes`;
   const rows = useResource<Participation[]>(path + (trash ? "/excluidos" : ""));
   const allLinks = useResource<Participation[]>(path, add);
@@ -199,6 +204,7 @@ export function StudyParticipants() {
                   {showTelefone && <th>Telefone</th>}
                   <th>Sexo</th>
                   <th>Nascimento</th>
+                  <th>TCLE</th>
                   <th>Vinculado em</th>
                   <th>Ações</th>
                 </tr>
@@ -206,14 +212,27 @@ export function StudyParticipants() {
               <tbody>
                 {filtered.map((p) => {
                   const sexo = p.participante?.sexo ?? p.sexoCongelado ?? null;
+                  const isAnonymized =
+                    p.participanteId == null || Boolean(p.anonimizadoEm);
                   return (
                     <tr key={p.id}>
                       <td>
-                        <span className="code">{p.codigo}</span>
+                        <div className="actions">
+                          <span className="code">{p.codigo}</span>
+                          {isAnonymized && (
+                            <span className="badge badge-info">Anonimizado</span>
+                          )}
+                        </div>
                       </td>
                       {!isPseudonymized && (
                         <td>
-                          <strong>{p.participante?.nome || p.codigo}</strong>
+                          {p.participante?.nome ? (
+                            <strong>{p.participante.nome}</strong>
+                          ) : isAnonymized ? (
+                            <span className="muted">Participante anonimizado</span>
+                          ) : (
+                            <strong>{p.codigo}</strong>
+                          )}
                         </td>
                       )}
                       {showTelefone && (
@@ -224,6 +243,22 @@ export function StudyParticipants() {
                         {p.participante?.nascimento
                           ? formatDate(p.participante.nascimento)
                           : "—"}
+                      </td>
+                      <td>
+                        {p.tcleRevogadoEm ? (
+                          <span
+                            className="badge badge-danger"
+                            title={p.tcleMotivoRevogacao || undefined}
+                          >
+                            Revogado ({formatDate(p.tcleRevogadoEm)})
+                          </span>
+                        ) : p.tcleAceitoEm ? (
+                          <span className="badge badge-info">
+                            Aceito ({p.tcleVersao || "v1.0"})
+                          </span>
+                        ) : (
+                          <span className="badge badge-warn">TCLE pendente</span>
+                        )}
                       </td>
                       <td>{formatDate(p.createdAt)}</td>
                       <td>
@@ -240,16 +275,53 @@ export function StudyParticipants() {
                             )
                           ) : (
                             <>
-                              {p.participanteId != null && (
-                                <Link
-                                  className="btn small secondary"
-                                  to={`visitas/${p.participanteId}`}
-                                >
-                                  {canCollect
-                                    ? "Visitas e coleta"
-                                    : "Visitas (leitura)"}
-                                </Link>
-                              )}
+                              <Link
+                                className="btn small secondary"
+                                to={
+                                  p.participanteId != null
+                                    ? `visitas/${p.participanteId}`
+                                    : `visitas/p/${p.id}`
+                                }
+                              >
+                                {canCollect && !isAnonymized
+                                  ? "Visitas e coleta"
+                                  : "Visitas (leitura)"}
+                              </Link>
+                              {canLink &&
+                                !p.tcleAceitoEm &&
+                                !p.tcleRevogadoEm &&
+                                collecting &&
+                                p.participanteId != null && (
+                                  <button
+                                    type="button"
+                                    className="btn small secondary"
+                                    onClick={() =>
+                                      setTcleModal({
+                                        mode: "accept",
+                                        participation: p,
+                                      })
+                                    }
+                                  >
+                                    Registrar TCLE
+                                  </button>
+                                )}
+                              {canLink &&
+                                !p.tcleRevogadoEm &&
+                                study.status !== "ARQUIVADO" &&
+                                p.participanteId != null && (
+                                  <button
+                                    type="button"
+                                    className="btn small danger-ghost"
+                                    onClick={() =>
+                                      setTcleModal({
+                                        mode: "revoke",
+                                        participation: p,
+                                      })
+                                    }
+                                  >
+                                    Revogar TCLE
+                                  </button>
+                                )}
                               {canLink &&
                                 collecting &&
                                 p.participanteId != null && (
@@ -331,6 +403,82 @@ export function StudyParticipants() {
               </Empty>
             )}
           </QueryState>
+        </Modal>
+      )}
+      {tcleModal && tcleModal.participation.participanteId != null && (
+        <Modal
+          title={
+            tcleModal.mode === "accept"
+              ? `Registrar aceite de TCLE · ${tcleModal.participation.codigo}`
+              : `Revogar consentimento (TCLE) · ${tcleModal.participation.codigo}`
+          }
+          onClose={() => {
+            if (!write.isPending) setTcleModal(null);
+          }}
+        >
+          {tcleModal.mode === "accept" ? (
+            <SchemaForm
+              schema={tcleAcceptSchema}
+              fields={[
+                {
+                  name: "tcleVersao",
+                  label: "Versão do TCLE assinado",
+                  placeholder: "v1.0",
+                },
+                {
+                  name: "tcleAceitoEm",
+                  label: "Data da assinatura (opcional)",
+                  type: "date",
+                },
+              ]}
+              initial={{
+                tcleVersao: "v1.0",
+                tcleAceitoEm: today(),
+              }}
+              submitLabel="Registrar aceite"
+              onCancel={() => setTcleModal(null)}
+              onSubmit={async (v) => {
+                await write.mutateAsync({
+                  path: `${path}/${tcleModal.participation.participanteId}/tcle/aceitar`,
+                  method: "PATCH",
+                  body: {
+                    tcleVersao: v.tcleVersao,
+                    ...(v.tcleAceitoEm ? { tcleAceitoEm: v.tcleAceitoEm } : {}),
+                  },
+                });
+                setTcleModal(null);
+              }}
+            />
+          ) : (
+            <>
+              <p className="notice warning mb-4">
+                Ao revogar o TCLE, novas visitas, medições e intervenções serão
+                bloqueadas imediatamente para este participante. Os dados já
+                coletados permanecem preservados conforme protocolo.
+              </p>
+              <SchemaForm
+                schema={tcleRevokeSchema}
+                fields={[
+                  {
+                    name: "motivo",
+                    label: "Motivo da revogação",
+                    type: "textarea",
+                    help: "Obrigatório (mínimo 5 caracteres).",
+                  },
+                ]}
+                submitLabel="Confirmar revogação do TCLE"
+                onCancel={() => setTcleModal(null)}
+                onSubmit={async (v) => {
+                  await write.mutateAsync({
+                    path: `${path}/${tcleModal.participation.participanteId}/tcle/revogar`,
+                    method: "POST",
+                    body: { motivo: v.motivo },
+                  });
+                  setTcleModal(null);
+                }}
+              />
+            </>
+          )}
         </Modal>
       )}
     </>

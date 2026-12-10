@@ -34,9 +34,10 @@ export function ExportPage() {
   const isBlindedActive = Boolean(
     study.estudoCego && !study.cegamentoQuebradoEm,
   );
+  const isStudyAnonymized = Boolean(study.anonimizadoEm);
   const canExportGroup = !isBlindedActive || isInterventionist || canReveal;
   const canIncludeBirthDate = Boolean(
-    session?.user.isAdmin || myRole === "owner",
+    !isStudyAnonymized && (session?.user.isAdmin || myRole === "owner"),
   );
 
   const mutation = useMutation({
@@ -306,6 +307,12 @@ export function ExportPage() {
                 Incluir data de nascimento exata (restrito ao proprietário ou
                 administrador; registrado em auditoria)
               </label>
+            )}
+            {include && isStudyAnonymized && (
+              <p className="muted text-xs mt-2 ml-6">
+                Estudo anonimizado irreversivelmente: apenas código, sexo e idade
+                congelada em anos ficam disponíveis (datas de nascimento removidas).
+              </p>
             )}
             {canExportGroup && (
               <label className="checkbox mt-2">

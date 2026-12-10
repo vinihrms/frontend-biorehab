@@ -186,6 +186,25 @@ export const publicCandidateSchema = z.object({
   nascimento: z.iso
     .date("Informe uma data válida.")
     .refine((v) => v <= today(), "A data não pode ser futura."),
+  aceiteTcle: z
+    .boolean()
+    .refine(
+      (v) => v === true,
+      "É obrigatório aceitar o Termo de Consentimento Livre e Esclarecido (TCLE).",
+    ),
+});
+
+export const tcleAcceptSchema = z.object({
+  tcleVersao: z.string().trim().min(1, "Informe a versão do TCLE.").max(30),
+  tcleAceitoEm: z.iso.date("Informe uma data válida.").optional().or(z.literal("")),
+});
+
+export const tcleRevokeSchema = z.object({
+  motivo: z
+    .string()
+    .trim()
+    .min(5, "Informe o motivo com pelo menos 5 caracteres.")
+    .max(2000),
 });
 
 export function measurementSchema(variable: Variable) {

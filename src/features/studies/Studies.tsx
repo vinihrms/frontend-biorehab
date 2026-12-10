@@ -22,6 +22,7 @@ import {
   Info,
   Layers,
   LoaderCircle,
+  Lock,
   Plus,
   Search,
   ShieldCheck,
@@ -626,7 +627,7 @@ export function StudyLayout() {
                   ? " · Cegamento revelado"
                   : " · Estudo cego"
                 : ""
-            }`}
+            }${query.data.anonimizadoEm ? " · Anonimizado" : ""}`}
             actions={
               manage && (
                 <>
@@ -797,11 +798,16 @@ export function StudyOverview() {
   const participants = useResource<Participation[]>(
     `/estudos/${study.id}/participantes`,
   );
+  const anonWrite = useWrite();
+  const [anonModalOpen, setAnonModalOpen] = useState(false);
+  const [confirmSigla, setConfirmSigla] = useState("");
   const isBlindedActive = Boolean(
     study.estudoCego && !study.cegamentoQuebradoEm,
   );
   const showInterventions =
     !isBlindedActive || isInterventionist || canReveal || (manage && planning);
+  const canAnonymize =
+    study.status === "ARQUIVADO" && !study.anonimizadoEm && canReveal;
   return (
     <>
       <div className="overview-grid">
@@ -809,6 +815,12 @@ export function StudyOverview() {
           <div className="section-heading">
             <h2>Sobre a pesquisa</h2>
             <div className="actions">
+              {study.anonimizadoEm && (
+                <span className="badge badge-info">
+                  <Lock size={12} />
+                  Anonimizado
+                </span>
+              )}
               {study.estudoCego && (
                 <span
                   className={`badge ${study.cegamentoQuebradoEm ? "badge-info" : "badge-warn"}`}
@@ -862,6 +874,16 @@ export function StudyOverview() {
               <dt>Última atualização</dt>
               <dd>{formatDate(study.updatedAt)}</dd>
             </div>
+            <div>
+              <dt>Anonimização LGPD</dt>
+              <dd>
+                {study.anonimizadoEm
+                  ? `Irreversível executada em ${formatDate(study.anonimizadoEm)}`
+                  : study.status === "ARQUIVADO"
+                    ? "Disponível após arquivamento (não acionada)"
+                    : "Disponível após arquivamento"}
+              </dd>
+            </div>
             {permissions?.find((p) => p.papel === "owner") && (
               <div>
                 <dt>Responsável</dt>
@@ -896,6 +918,95 @@ export function StudyOverview() {
           </Link>
         </section>
       </div>
+      {canAnonymize && (
+        <section className="panel mb-6">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">GOVERNANÇA LGPD · PÓS-GUARDA</p>
+              <h3>Anonimização irreversível do estudo</h3>
+              <p className="muted mt-2">
+                Como o estudo está arquivado, você pode remover vínculos civis
+                (nome, telefone, data de nascimento exata e fila de candidatos),
+                congelando sexo e idade em anos nas visitas clínicas para fins
+                científicos. Participantes vinculados a outros estudos ativos
+                serão preservados nesses estudos.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => {
+                setConfirmSigla("");
+                anonWrite.reset();
+                setAnonModalOpen(true);
+              }}
+            >
+              <Lock size={16} />
+              Anonimizar estudo irreversivelmente
+            </button>
+          </div>
+        </section>
+      )}
+      {anonModalOpen && (
+        <Modal
+          title="Confirmar anonimização irreversível"
+          onClose={() => {
+            if (!anonWrite.isPending) setAnonModalOpen(false);
+          }}
+        >
+          <p className="notice error mb-4">
+            Atenção: esta operação é irreversível. Serão congelados{" "}
+            <strong>sexo</strong> e <strong>idade em anos</strong> por visita,
+            removidos os candidatos de triagem e desvinculados os participantes
+            civis deste estudo (excluindo registros órfãos sem outros estudos).
+          </p>
+          <ErrorNotice error={anonWrite.error} />
+          <div className="field">
+            <label htmlFor="confirmar-sigla-anonimizacao">
+              Digite a sigla oficial do estudo (<strong>{study.sigla}</strong>)
+              para confirmar
+            </label>
+            <input
+              id="confirmar-sigla-anonimizacao"
+              value={confirmSigla}
+              onChange={(e) => setConfirmSigla(e.target.value)}
+              placeholder={study.sigla}
+            />
+          </div>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => setAnonModalOpen(false)}
+              disabled={anonWrite.isPending}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn danger"
+              disabled={
+                anonWrite.isPending || confirmSigla.trim() !== study.sigla
+              }
+              onClick={() =>
+                anonWrite.mutate(
+                  {
+                    path: `/estudos/${study.id}/anonimizar`,
+                    method: "POST",
+                    body: { confirmarSigla: confirmSigla.trim() },
+                  },
+                  { onSuccess: () => setAnonModalOpen(false) },
+                )
+              }
+            >
+              {anonWrite.isPending ? (
+                <LoaderCircle size={16} className="animate-spin" />
+              ) : null}
+              Confirmar anonimização definitiva
+            </button>
+          </div>
+        </Modal>
+      )}
       <div className="stats-grid">
         <section className="panel">
           <h3>Dicionário de dados</h3>

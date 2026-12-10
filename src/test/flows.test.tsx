@@ -769,6 +769,9 @@ describe("fluxos da aplicação", () => {
       screen.getByLabelText(/Possui dor há mais de 3 meses/i),
       "true",
     );
+    await user.click(
+      screen.getByLabelText(/Li e aceito o Termo de Consentimento/i),
+    );
     await user.click(screen.getByRole("button", { name: /Enviar inscrição/i }));
     expect(
       await screen.findByRole("heading", { name: "Inscrição enviada!" }),
@@ -783,6 +786,7 @@ describe("fluxos da aplicação", () => {
       email: null,
       sexo: "FEMININO",
       nascimento: "1995-05-10",
+      aceiteTcle: true,
       respostasTriagem: { dor_meses: true },
     });
   });

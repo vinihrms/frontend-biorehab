@@ -33,13 +33,18 @@ import { useStudy } from "../studies/Studies";
 
 export function CollectionPage() {
   const { study, collecting, canCollect, isInterventionist } = useStudy();
-  const { participantId } = useParams();
-  const id = Number(participantId);
-  const valid = Number.isSafeInteger(id) && id > 0;
-  const participation = useResource<Participation>(
-    `/estudos/${study.id}/participantes/${id}`,
-    valid,
-  );
+  const { participantId, participationId } = useParams();
+  const pId = Number(participantId);
+  const partId = Number(participationId);
+  const validParticipant =
+    Boolean(participantId) && Number.isSafeInteger(pId) && pId > 0;
+  const validParticipation =
+    Boolean(participationId) && Number.isSafeInteger(partId) && partId > 0;
+  const valid = validParticipant || validParticipation;
+  const resourcePath = validParticipation
+    ? `/estudos/${study.id}/participacoes/${partId}`
+    : `/estudos/${study.id}/participantes/${pId}`;
+  const participation = useResource<Participation>(resourcePath, valid);
   if (!valid) return <Empty title="Participante inválido" />;
   return (
     <>
@@ -79,13 +84,21 @@ function Visits({
   const query = useResource<Visit[]>(path + (trash ? "/excluidas" : ""));
   const types = useResource<VisitType[]>(`/estudos/${study.id}/tipos-visita`);
   const write = useWrite();
-  const allowCreate = collecting && canCollect;
+  const consentRevoked = Boolean(participation.tcleRevogadoEm);
+  const isAnonymized =
+    participation.participanteId == null || Boolean(participation.anonimizadoEm);
+  const canMutate =
+    collecting && canCollect && !consentRevoked && !isAnonymized;
+  const allowCreate = canMutate;
 
   return (
     <>
       <div className="section-heading">
         <div>
-          <p className="eyebrow">{participation.codigo}</p>
+          <p className="eyebrow">
+            {participation.codigo}
+            {isAnonymized ? " · Anonimizado" : ""}
+          </p>
           <h2>{participation.participante?.nome || participation.codigo}</h2>
           <p className="muted">Visitas e medições do participante</p>
         </div>
@@ -109,7 +122,21 @@ function Visits({
           )}
         </div>
       </div>
-      {isInterventionist ? (
+      {isAnonymized ? (
+        <p className="notice">
+          Participante anonimizado irreversivelmente após o arquivamento do
+          estudo — visitas e medições permanecem em modo somente leitura.
+        </p>
+      ) : consentRevoked ? (
+        <p className="notice error">
+          Consentimento (TCLE) revogado em{" "}
+          {formatDate(participation.tcleRevogadoEm)} — novas visitas, medições
+          e edições estão bloqueadas.
+          {participation.tcleMotivoRevogacao
+            ? ` Motivo: ${participation.tcleMotivoRevogacao}`
+            : ""}
+        </p>
+      ) : isInterventionist ? (
         <p className="notice warning">
           A coleta e edição de visitas/medições é exclusiva de coletores e
           avaliadores. Registre as sessões do participante na aba{" "}
@@ -147,8 +174,7 @@ function Visits({
                 </div>
                 <div className="actions">
                   {trash ? (
-                    canCollect &&
-                    collecting && (
+                    canMutate && (
                       <ConfirmAction
                         path={`${path}/${v.id}/restaurar`}
                         method="PATCH"
@@ -164,7 +190,7 @@ function Visits({
                       >
                         Medições
                       </button>
-                      {canCollect && collecting && (
+                      {canMutate && (
                         <>
                           <button
                             className="btn small secondary"
@@ -192,7 +218,13 @@ function Visits({
           />
         )}
       </QueryState>
-      {selected && !trash && <Measurements key={selected} visitId={selected} />}
+      {selected && !trash && (
+        <Measurements
+          key={selected}
+          visitId={selected}
+          consentRevoked={consentRevoked}
+        />
+      )}
       {edit && canCollect && (
         <Modal
           title={edit === "new" ? "Nova visita" : "Editar visita"}
@@ -369,7 +401,13 @@ function formatMeasurementDisplay(v: Variable, m?: Measurement) {
   return String(value);
 }
 
-function Measurements({ visitId }: { visitId: number }) {
+function Measurements({
+  visitId,
+  consentRevoked = false,
+}: {
+  visitId: number;
+  consentRevoked?: boolean;
+}) {
   const { study, collecting, canCollect } = useStudy();
   const path = `/visitas/${visitId}/medicoes`;
   const [trash, setTrash] = useState(false);
@@ -481,6 +519,10 @@ function Measurements({ visitId }: { visitId: number }) {
                               ) : !canCollect ? (
                                 <span className="muted text-xs">
                                   Somente leitura
+                                </span>
+                              ) : consentRevoked ? (
+                                <span className="muted text-xs">
+                                  TCLE revogado
                                 </span>
                               ) : !collecting ? (
                                 <span className="muted text-xs">
