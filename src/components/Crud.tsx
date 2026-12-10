@@ -13,7 +13,7 @@ import {
 
 export interface CrudRow {
   id: number;
-  nome?: string;
+  nome?: string | null;
   deletedAt?: string | null;
 }
 export function Crud<T extends CrudRow>({

@@ -148,6 +148,7 @@ export interface StudyExportRequest {
   layout?: "long" | "wide";
   formatoMultiEscolha?: "concatenado" | "binario";
   incluirParticipantes?: boolean;
+  incluirDataNascimento?: boolean;
   incluirGrupo?: boolean;
   incluirVisitas?: number[];
   incluirVariaveis?: number[];
@@ -155,12 +156,14 @@ export interface StudyExportRequest {
 
 export async function downloadStudy(id: number, body: StudyExportRequest) {
   let headerFilename: string | null = null;
+  let sha256: string | null = null;
   const blob = await request<Blob>(`/estudos/${id}/exportar`, {
     method: "POST",
     body,
     download: true,
     onHeaders: (headers) => {
       headerFilename = extractFilename(headers.get("content-disposition"));
+      sha256 = headers.get("x-export-sha256");
     },
   });
   if (!blob.size)
@@ -171,10 +174,12 @@ export async function downloadStudy(id: number, body: StudyExportRequest) {
     );
   const ext = body.formato === "xlsx" ? "xlsx" : "csv";
   const layout = body.layout || "long";
+  const finalFilename = headerFilename || `estudo-${id}-${layout}.${ext}`;
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = headerFilename || `estudo-${id}-${layout}.${ext}`;
+  link.download = finalFilename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { filename: finalFilename, sha256 };
 }

@@ -86,7 +86,7 @@ function Visits({
       <div className="section-heading">
         <div>
           <p className="eyebrow">{participation.codigo}</p>
-          <h2>{participation.participante.nome}</h2>
+          <h2>{participation.participante?.nome || participation.codigo}</h2>
           <p className="muted">Visitas e medições do participante</p>
         </div>
         <div className="actions">
@@ -147,7 +147,8 @@ function Visits({
                 </div>
                 <div className="actions">
                   {trash ? (
-                    canCollect && (
+                    canCollect &&
+                    collecting && (
                       <ConfirmAction
                         path={`${path}/${v.id}/restaurar`}
                         method="PATCH"
@@ -163,7 +164,7 @@ function Visits({
                       >
                         Medições
                       </button>
-                      {canCollect && (
+                      {canCollect && collecting && (
                         <>
                           <button
                             className="btn small secondary"
@@ -481,6 +482,10 @@ function Measurements({ visitId }: { visitId: number }) {
                                 <span className="muted text-xs">
                                   Somente leitura
                                 </span>
+                              ) : !collecting ? (
+                                <span className="muted text-xs">
+                                  Coleta bloqueada fora de andamento
+                                </span>
                               ) : trash && m ? (
                                 <ConfirmAction
                                   path={`${path}/${m.id}/restaurar`}
@@ -490,10 +495,7 @@ function Measurements({ visitId }: { visitId: number }) {
                                 />
                               ) : (
                                 <>
-                                  {(m ||
-                                    (collecting &&
-                                      !removed &&
-                                      !v.deletedAt)) && (
+                                  {(m || (!removed && !v.deletedAt)) && (
                                     <button
                                       className="btn small secondary"
                                       onClick={() =>

@@ -15,6 +15,7 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarDays,
+  ClipboardCheck,
   Download,
   EyeOff,
   FileSpreadsheet,
@@ -60,10 +61,18 @@ import {
 interface StudyFormValues {
   nome: string;
   sigla: string;
+  caae: string;
   descricao: string;
   metaParticipantes: string;
   estudoCego: boolean;
 }
+
+const ALLOWED_STATUS_TRANSITIONS: Record<Status, Status[]> = {
+  PLANEJAMENTO: ["EM_ANDAMENTO", "ARQUIVADO"],
+  EM_ANDAMENTO: ["COLETA_ENCERRADA"],
+  COLETA_ENCERRADA: ["ARQUIVADO"],
+  ARQUIVADO: [],
+};
 
 export function StudyForm({
   study,
@@ -86,6 +95,7 @@ export function StudyForm({
       ? {
           nome: study.nome,
           sigla: study.sigla,
+          caae: study.caae || "",
           descricao: study.descricao || "",
           metaParticipantes: String(study.metaParticipantes ?? ""),
           estudoCego: Boolean(study.estudoCego),
@@ -93,6 +103,7 @@ export function StudyForm({
       : {
           nome: "",
           sigla: "",
+          caae: "",
           descricao: "",
           metaParticipantes: "",
           estudoCego: false,
@@ -111,6 +122,11 @@ export function StudyForm({
             body: {
               nome: v.nome,
               sigla: v.sigla,
+              ...(v.caae.trim() !== ""
+                ? { caae: v.caae.trim() }
+                : study
+                  ? { caae: null }
+                  : {}),
               descricao: v.descricao,
               metaParticipantes:
                 v.metaParticipantes === ""
@@ -128,6 +144,7 @@ export function StudyForm({
                 [
                   "nome",
                   "sigla",
+                  "caae",
                   "descricao",
                   "metaParticipantes",
                   "estudoCego",
@@ -168,6 +185,21 @@ export function StudyForm({
           />
           <span className={errors.sigla ? "field-error" : "field-help"}>
             {errors.sigla?.message || "Até 10 caracteres, sem hífen."}
+          </span>
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-caae`}>CAAE / Registro CEP (opcional)</label>
+          <input
+            id={`${id}-caae`}
+            placeholder="Ex.: 12345678.9.0000.0107"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.caae}
+            {...register("caae")}
+          />
+          <span className={errors.caae ? "field-error" : "field-help"}>
+            {errors.caae?.message ||
+              "Número do protocolo na Plataforma Brasil / Comitê de Ética."}
           </span>
         </div>
 
@@ -598,16 +630,30 @@ export function StudyLayout() {
             actions={
               manage && (
                 <>
-                  <button
-                    className="btn secondary"
-                    onClick={() => {
-                      setNextStatus(query.data!.status);
-                      write.reset();
-                      setStatus(true);
-                    }}
-                  >
-                    Atualizar status
-                  </button>
+                  {(() => {
+                    const allowedNextStatuses =
+                      ALLOWED_STATUS_TRANSITIONS[query.data!.status];
+                    return (
+                      <button
+                        className="btn secondary"
+                        disabled={allowedNextStatuses.length === 0}
+                        title={
+                          allowedNextStatuses.length === 0
+                            ? "Estudo arquivado é estado terminal"
+                            : undefined
+                        }
+                        onClick={() => {
+                          setNextStatus(
+                            allowedNextStatuses[0] ?? query.data!.status,
+                          );
+                          write.reset();
+                          setStatus(true);
+                        }}
+                      >
+                        Atualizar status
+                      </button>
+                    );
+                  })()}
                   <button
                     className="btn secondary"
                     disabled={query.data.status !== "PLANEJAMENTO"}
@@ -644,6 +690,7 @@ export function StudyLayout() {
                 ? [
                     { path: "importacao", label: "Importação", icon: FileSpreadsheet },
                     { path: "permissoes", label: "Permissões", icon: ShieldCheck },
+                    { path: "auditoria", label: "Auditoria", icon: ClipboardCheck },
                   ]
                 : []),
             ].map(({ path, label, icon: Icon }) => (
@@ -695,9 +742,9 @@ export function StudyLayout() {
                   value={nextStatus}
                   onChange={(e) => setNextStatus(e.target.value as Status)}
                 >
-                  {Object.entries(statusLabels).map(([v, l]) => (
+                  {ALLOWED_STATUS_TRANSITIONS[query.data.status].map((v) => (
                     <option value={v} key={v}>
-                      {l}
+                      {statusLabels[v]}
                     </option>
                   ))}
                 </select>
@@ -782,6 +829,10 @@ export function StudyOverview() {
             <div>
               <dt>Sigla</dt>
               <dd>{study.sigla}</dd>
+            </div>
+            <div>
+              <dt>CAAE / CEP</dt>
+              <dd>{study.caae || "Não informado"}</dd>
             </div>
             <div>
               <dt>Meta de participantes</dt>

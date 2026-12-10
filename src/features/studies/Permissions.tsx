@@ -20,6 +20,7 @@ import {
 } from "../../domain/types";
 import { ApiError } from "../../lib/api";
 import { useResource, useWrite } from "../../lib/query";
+import { useAuth } from "../auth/Auth";
 import { useStudy } from "./Studies";
 
 const assignableRoles: { value: Exclude<Role, "owner">; label: string }[] = [
@@ -192,10 +193,16 @@ function GrantPermissionForm({
 }
 
 export function PermissionsPage() {
+  const { session } = useAuth();
   const { study, manage, permissions } = useStudy();
   const [edit, setEdit] = useState<Permission | "new" | null>(null);
   const mutation = useWrite();
   const path = `/estudos/${study.id}/permissoes`;
+  const isBlindedActive = Boolean(
+    study.estudoCego &&
+      study.status !== "PLANEJAMENTO" &&
+      !study.cegamentoQuebradoEm,
+  );
 
   if (!manage)
     return (
@@ -299,6 +306,15 @@ export function PermissionsPage() {
           }}
         >
           <p className="muted mb-5">{edit.usuario.nome}</p>
+          {isBlindedActive &&
+            edit.usuarioId === session?.user.id &&
+            edit.papel === "interventionist" && (
+              <p className="notice warning mb-4">
+                Em estudo cego ativo, não é permitido alterar o próprio papel de
+                intervencionista para evitar conflito de interesse com o
+                cegamento.
+              </p>
+            )}
           <SchemaForm
             schema={z.object({ papel: permissionRoleSchema })}
             fields={[
@@ -306,7 +322,15 @@ export function PermissionsPage() {
                 name: "papel",
                 label: "Permissão",
                 type: "select",
-                options: assignableRoles,
+                options: assignableRoles.filter(
+                  (r) =>
+                    !(
+                      isBlindedActive &&
+                      edit.usuarioId === session?.user.id &&
+                      r.value === "interventionist" &&
+                      edit.papel !== "interventionist"
+                    ),
+                ),
               },
             ]}
             initial={{ papel: edit.papel }}

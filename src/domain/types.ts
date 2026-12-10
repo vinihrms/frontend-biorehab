@@ -81,6 +81,7 @@ export interface StudySummary {
 export interface Study extends RecordBase {
   nome: string;
   sigla: string;
+  caae?: string | null;
   descricao: string | null;
   metaParticipantes: number | null;
   status: Status;
@@ -153,17 +154,121 @@ export interface DashboardData {
 }
 
 export interface Participant extends RecordBase {
-  nome: string;
-  telefone: string | null;
+  nome?: string | null;
+  telefone?: string | null;
   sexo: "MASCULINO" | "FEMININO" | "OUTRO";
   nascimento: string;
 }
 
 export interface Participation extends RecordBase {
   estudoId: number;
-  participanteId: number;
+  participanteId?: number | null;
   codigo: string;
-  participante: Participant;
+  sexoCongelado?: "MASCULINO" | "FEMININO" | "OUTRO" | null;
+  participante?: Participant | null;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  estudoId: number | null;
+  usuarioId: number | null;
+  usuarioPapel: string | null;
+  acao: string;
+  entidade: string;
+  entidadeId: number | null;
+  metadados?: Record<string, unknown> | null;
+  previousHash: string | null;
+  entryHash: string;
+  createdAt: string;
+  usuario?: { id: number; nome: string } | null;
+}
+
+export interface AuditIntegrityReport {
+  geradoEm: string;
+  versaoRelatorio: string;
+  estudo: {
+    id: number;
+    nome: string;
+    sigla: string;
+    caae?: string | null;
+    status: Status;
+    estudoCego: boolean;
+    createdAt: string;
+    cegamentoQuebradoEm: string | null;
+    cegamentoQuebradoPorId: number | null;
+  };
+  integridadeLog: {
+    integra: boolean;
+    totalEventos: number;
+    primeiroEventoEm: string | null;
+    ultimoEventoEm: string | null;
+    eventoInconsistenteId: number | null;
+  };
+  integridadeCegamento: {
+    estudoCego: boolean;
+    revelacaoFinalEm: string | null;
+    ultimaColetaEm: string | null;
+    coletaAnteriorARevelacao: boolean;
+    quebrasEmergenciais: {
+      total: number;
+      registros: Array<{
+        participacaoCodigo: string;
+        quebradoEm: string;
+        motivoQuebra: string | null;
+      }>;
+    };
+    conflitoPapeisDetectado: boolean;
+    permissoesAtuais: Array<{
+      usuarioId: number;
+      papel: Role;
+      createdAt: string;
+      updatedAt: string;
+      usuario: { id: number; nome: string };
+    }>;
+    historicoPermissoes: Array<{
+      id: number;
+      data: string;
+      acao: string;
+      atorId: number | null;
+      atorPapel: string | null;
+      usuarioAlvoId: number | null;
+      papelAnterior: string | null;
+      papelNovo: string | null;
+    }>;
+    transicoesStatus: Array<{
+      id: number;
+      data: string;
+      usuarioId: number | null;
+      de: string | null;
+      para: string | null;
+    }>;
+  };
+  conformidadeLgpd: {
+    criptografiaEmRepouso: {
+      ativa: boolean;
+      algoritmo: string;
+      versaoChave: string;
+    };
+    totalParticipacoesAtivas: number;
+    exportacoes: Array<{
+      id: number;
+      data: string;
+      usuarioId: number | null;
+      usuarioPapel: string | null;
+      formato: string | null;
+      layout: string | null;
+      incluirParticipantes: boolean;
+      incluirDataNascimento: boolean;
+      incluirGrupo: boolean;
+      linhas: number | null;
+      sha256: string | null;
+    }>;
+    tcle: unknown;
+    anonimizacao: {
+      anonimizado: boolean;
+      anonimizadoEm: string | null;
+    };
+  };
 }
 
 export interface Variable extends RecordBase {

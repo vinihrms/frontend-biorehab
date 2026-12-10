@@ -69,6 +69,8 @@ export function RecruitmentPage() {
   const { study, manage, canLink, planning, collecting } = useStudy();
   const write = useWrite();
 
+  const closed =
+    study.status === "COLETA_ENCERRADA" || study.status === "ARQUIVADO";
   const canConfigure = manage && (planning || collecting);
 
   const formQuery = useQuery({
@@ -519,7 +521,7 @@ export function RecruitmentPage() {
                             >
                               Triagem
                             </button>
-                            {canLink && (
+                            {canLink && !closed && (
                               <>
                                 <button
                                   className="btn small secondary"

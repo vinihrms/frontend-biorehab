@@ -38,6 +38,7 @@ import {
 import { VariablesPage, VisitTypesPage } from "./features/studies/Structure";
 import { PermissionsPage } from "./features/studies/Permissions";
 import { ExportPage } from "./features/studies/Export";
+import { AuditPage } from "./features/studies/Audit";
 import { InterventionsPage } from "./features/studies/Interventions";
 import { ImportPage } from "./features/studies/Import";
 import {
@@ -223,6 +224,7 @@ export function AppRoutes() {
             <Route path="exportacao" element={<ExportPage />} />
             <Route path="importacao" element={<ImportPage />} />
             <Route path="permissoes" element={<PermissionsPage />} />
+            <Route path="auditoria" element={<AuditPage />} />
           </Route>
           <Route path="participantes" element={<ParticipantsPage />} />
           <Route path="catalogo" element={<CatalogPage />} />

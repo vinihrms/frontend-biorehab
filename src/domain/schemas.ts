@@ -22,6 +22,11 @@ export const studySchema = z.object({
   sigla: required
     .max(10)
     .regex(/^[^-]+$/, "Use uma sigla sem hífen para gerar os códigos."),
+  caae: z
+    .string()
+    .trim()
+    .max(50, "O CAAE pode ter até 50 caracteres.")
+    .default(""),
   descricao: z.string(),
   metaParticipantes: z
     .string()

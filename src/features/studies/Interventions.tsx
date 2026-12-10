@@ -60,7 +60,7 @@ function InterventionSessionsModal({
     >
       <div className="section-heading">
         <div>
-          <h3>{participation.participante.nome}</h3>
+          <h3>{participation.participante?.nome || participation.codigo}</h3>
           <p className="muted text-sm">
             Grupo: <strong>{groupName || "Não definido"}</strong>
           </p>
@@ -238,7 +238,7 @@ function BatchAllocationModal({
                 <td>
                   <span className="code">{p.codigo}</span>
                   <div className="mt-1">
-                    <strong>{p.participante.nome}</strong>
+                    <strong>{p.participante?.nome || p.codigo}</strong>
                   </div>
                 </td>
                 <td>
@@ -663,7 +663,7 @@ export function InterventionsPage() {
                               <span className="code">{p.codigo}</span>
                             </td>
                             <td>
-                              <strong>{p.participante.nome}</strong>
+                              <strong>{p.participante?.nome || p.codigo}</strong>
                             </td>
                             <td>
                               {grp ? (
@@ -778,7 +778,9 @@ export function InterventionsPage() {
             if (!write.isPending) setAllocating(null);
           }}
         >
-          <p className="muted mb-4">{allocating.participante.nome}</p>
+          <p className="muted mb-4">
+            {allocating.participante?.nome || allocating.codigo}
+          </p>
           <div className="form-fields">
             <div className="field">
               <label htmlFor="alloc-group-select">Grupo do estudo</label>
@@ -884,7 +886,9 @@ export function InterventionsPage() {
                 type: "select",
                 options: (participants.data || []).map((p) => ({
                   value: String(p.id),
-                  label: `${p.codigo} — ${p.participante.nome}`,
+                  label: p.participante?.nome
+                    ? `${p.codigo} — ${p.participante.nome}`
+                    : p.codigo,
                 })),
               },
               {

@@ -612,6 +612,9 @@ function ImportVariablesModal({
 export function VariablesPage() {
   const { study, manage, planning } = useStudy();
   const { session } = useAuth();
+  const closed =
+    study.status === "COLETA_ENCERRADA" || study.status === "ARQUIVADO";
+  const canEditVariables = manage && !closed;
   const [trash, setTrash] = useState(false);
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<Variable | "new" | null>(null);
@@ -653,8 +656,9 @@ export function VariablesPage() {
     <>
       {manage && !planning && (
         <p className="notice">
-          A criação de variáveis está disponível apenas em planejamento. A
-          ordenação pode ser ajustada a qualquer momento.
+          {closed
+            ? "O estudo está encerrado/arquivado; alterações em variáveis e ordenação estão bloqueadas."
+            : "A criação de variáveis está disponível apenas em planejamento. A ordenação pode ser ajustada enquanto o estudo está ativo."}
         </p>
       )}
       {feedback && (
@@ -721,18 +725,18 @@ export function VariablesPage() {
             <table>
               <thead>
                 <tr>
-                  {manage && !trash && !search && <th>Ordem</th>}
+                  {canEditVariables && !trash && !search && <th>Ordem</th>}
                   <th>Variável</th>
                   <th>Tipo</th>
                   <th>Unidade</th>
                   <th>Opções / Fórmula</th>
-                  {manage && <th>Ações</th>}
+                  {canEditVariables && <th>Ações</th>}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((v, idx) => (
                   <tr key={v.id}>
-                    {manage && !trash && !search && (
+                    {canEditVariables && !trash && !search && (
                       <td>
                         <div className="order-controls">
                           <span className="muted text-xs mr-1">#{idx + 1}</span>
@@ -790,7 +794,7 @@ export function VariablesPage() {
                         "—"
                       )}
                     </td>
-                    {manage && (
+                    {canEditVariables && (
                       <td>
                         <div className="actions">
                           {trash ? (
@@ -1083,6 +1087,9 @@ function ImportVisitTypesModal({
 
 export function VisitTypesPage() {
   const { study, manage, planning } = useStudy();
+  const closed =
+    study.status === "COLETA_ENCERRADA" || study.status === "ARQUIVADO";
+  const canEditVisitTypes = manage && !closed;
   const [trash, setTrash] = useState(false);
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<VisitType | "new" | null>(null);
@@ -1115,8 +1122,9 @@ export function VisitTypesPage() {
     <>
       {manage && !planning && (
         <p className="notice">
-          A criação de tipos de visita está disponível apenas em planejamento. A
-          ordenação pode ser ajustada a qualquer momento.
+          {closed
+            ? "O estudo está encerrado/arquivado; alterações em tipos de visita e ordenação estão bloqueadas."
+            : "A criação de tipos de visita está disponível apenas em planejamento. A ordenação pode ser ajustada enquanto o estudo está ativo."}
         </p>
       )}
       {feedback && (
@@ -1183,16 +1191,16 @@ export function VisitTypesPage() {
             <table>
               <thead>
                 <tr>
-                  {manage && !trash && !search && <th>Ordem</th>}
+                  {canEditVisitTypes && !trash && !search && <th>Ordem</th>}
                   <th>Tipo de visita</th>
                   <th>Descrição</th>
-                  {manage && <th>Ações</th>}
+                  {canEditVisitTypes && <th>Ações</th>}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((t, idx) => (
                   <tr key={t.id}>
-                    {manage && !trash && !search && (
+                    {canEditVisitTypes && !trash && !search && (
                       <td>
                         <div className="order-controls">
                           <span className="muted text-xs mr-1">#{idx + 1}</span>
@@ -1223,7 +1231,7 @@ export function VisitTypesPage() {
                       <strong>{t.nome}</strong>
                     </td>
                     <td>{t.descricao || "—"}</td>
-                    {manage && (
+                    {canEditVisitTypes && (
                       <td>
                         <div className="actions">
                           {trash ? (

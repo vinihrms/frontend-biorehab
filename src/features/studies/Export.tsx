@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { Download, FileSpreadsheet, ShieldAlert } from "lucide-react";
+import { Check, Copy, Download, FileSpreadsheet, ShieldAlert } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { ErrorNotice, QueryState } from "../../components/ui";
 import { useResource } from "../../lib/query";
 import { downloadStudy } from "../../lib/api";
 import { sortByOrder, type Variable, type VisitType } from "../../domain/types";
+import { useAuth } from "../auth/Auth";
 import { useStudy } from "./Studies";
 
 export function ExportPage() {
-  const { study, isInterventionist, canReveal } = useStudy();
+  const { session } = useAuth();
+  const { study, myRole, isInterventionist, canReveal } = useStudy();
   const variables = useResource<Variable[]>(`/estudos/${study.id}/variaveis`);
   const types = useResource<VisitType[]>(`/estudos/${study.id}/tipos-visita`);
 
@@ -19,14 +21,23 @@ export function ExportPage() {
     "concatenado" | "binario"
   >("concatenado");
   const [include, setInclude] = useState(false);
+  const [includeBirthDate, setIncludeBirthDate] = useState(false);
   const [incluirGrupo, setIncluirGrupo] = useState(true);
   const [selectedTypes, setTypes] = useState<number[]>([]);
   const [selectedVariables, setVariables] = useState<number[]>([]);
+  const [lastExport, setLastExport] = useState<{
+    filename: string;
+    sha256: string | null;
+  } | null>(null);
+  const [copiedHash, setCopiedHash] = useState(false);
 
   const isBlindedActive = Boolean(
     study.estudoCego && !study.cegamentoQuebradoEm,
   );
   const canExportGroup = !isBlindedActive || isInterventionist || canReveal;
+  const canIncludeBirthDate = Boolean(
+    session?.user.isAdmin || myRole === "owner",
+  );
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -36,10 +47,17 @@ export function ExportPage() {
         layout,
         formatoMultiEscolha,
         incluirParticipantes: include,
+        ...(include && canIncludeBirthDate && includeBirthDate
+          ? { incluirDataNascimento: true }
+          : {}),
         incluirGrupo: canExportGroup ? incluirGrupo : false,
         incluirVisitas: selectedTypes,
         incluirVariaveis: selectedVariables,
       }),
+    onSuccess: (res) => {
+      setCopiedHash(false);
+      if (res) setLastExport(res);
+    },
   });
 
   const toggle = (values: number[], id: number) =>
@@ -270,12 +288,27 @@ export function ExportPage() {
               <input
                 type="checkbox"
                 checked={include}
-                onChange={(e) => setInclude(e.target.checked)}
+                onChange={(e) => {
+                  setInclude(e.target.checked);
+                  if (!e.target.checked) setIncludeBirthDate(false);
+                }}
               />
-              Incluir código, sexo e nascimento dos participantes
+              Incluir código, sexo e idade em anos dos participantes
+              (pseudonimizado)
             </label>
+            {include && canIncludeBirthDate && (
+              <label className="checkbox mt-2 ml-6">
+                <input
+                  type="checkbox"
+                  checked={includeBirthDate}
+                  onChange={(e) => setIncludeBirthDate(e.target.checked)}
+                />
+                Incluir data de nascimento exata (restrito ao proprietário ou
+                administrador; registrado em auditoria)
+              </label>
+            )}
             {canExportGroup && (
-              <label className="checkbox">
+              <label className="checkbox mt-2">
                 <input
                   type="checkbox"
                   checked={incluirGrupo}
@@ -299,9 +332,30 @@ export function ExportPage() {
 
           <ErrorNotice error={mutation.error} />
           {mutation.isSuccess && (
-            <p className="notice success" role="status">
-              Download preparado com sucesso.
-            </p>
+            <div className="notice success" role="status">
+              <div>
+                <strong>Download preparado com sucesso.</strong>
+                {lastExport?.sha256 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span>
+                      SHA-256 ({lastExport.filename}):{" "}
+                      <code className="code">{lastExport.sha256}</code>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn small secondary"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(lastExport.sha256!);
+                        setCopiedHash(true);
+                      }}
+                    >
+                      {copiedHash ? <Check size={13} /> : <Copy size={13} />}
+                      {copiedHash ? "Hash copiado" : "Copiar SHA-256"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           )}
           <button
             className="btn"

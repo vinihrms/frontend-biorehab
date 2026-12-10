@@ -20,65 +20,93 @@ import {
   type Participation,
 } from "../../domain/types";
 import { useResource, useWrite } from "../../lib/query";
+import { useAuth } from "../auth/Auth";
 import { useStudy } from "../studies/Studies";
 import { z } from "zod";
+import type { Study } from "../../domain/types";
+
+const WRITABLE_ROLES = new Set(["owner", "study_admin", "collector", "interventionist"]);
 
 export function ParticipantsPage() {
+  const { session } = useAuth();
+  const isAdminOrCreator = Boolean(
+    session?.user.isAdmin || session?.user.canCreateStudy,
+  );
+  const studies = useResource<Study[]>("/estudos", !isAdminOrCreator);
+  const hasWritableStudy = Boolean(
+    studies.data?.some((s) => s.meuPapel && WRITABLE_ROLES.has(s.meuPapel)),
+  );
+  const viewerOnlyRestricted =
+    !isAdminOrCreator && studies.isSuccess && !hasWritableStudy;
+
   return (
     <>
       <PageTitle
         title="Participantes"
-        description="Cadastro compartilhado dos participantes das pesquisas."
+        description="Cadastro dos participantes acessíveis pelos seus estudos."
       />
-      <Crud<Participant>
-        path="/participantes"
-        title="Cadastro de participantes"
-        singular="participante"
-        schema={participantSchema}
-        fields={[
-          { name: "nome", label: "Nome completo" },
-          {
-            name: "telefone",
-            label: "Telefone com DDD (opcional)",
-            type: "tel",
-            placeholder: "Opcional — 10 a 15 dígitos com DDD",
-            help: "Opcional. Se informado, digite somente números (10 a 15 dígitos).",
-          },
-          {
-            name: "sexo",
-            label: "Sexo",
-            type: "select",
-            options: Object.entries(sexLabels).map(([value, label]) => ({
-              value,
-              label,
-            })),
-          },
-          { name: "nascimento", label: "Nascimento", type: "date" },
-        ]}
-        initial={(p) => ({
-          nome: p.nome,
-          telefone: p.telefone ?? "",
-          sexo: p.sexo,
-          nascimento: dateOnly(p.nascimento),
-        })}
-        body={(v) => ({
-          ...v,
-          telefone: v.telefone.trim() === "" ? null : v.telefone.trim(),
-        })}
-        columns={[
-          { title: "Nome", cell: (p) => <strong>{p.nome}</strong> },
-          { title: "Telefone", cell: (p) => p.telefone || "—" },
-          { title: "Sexo", cell: (p) => sexLabels[p.sexo] },
-          { title: "Nascimento", cell: (p) => formatDate(p.nascimento) },
-        ]}
-      />
+      {viewerOnlyRestricted ? (
+        <Empty title="Cadastro civil restrito">
+          Seu papel atual permite apenas consulta pseudonimizada por código
+          dentro dos estudos vinculados.
+        </Empty>
+      ) : (
+        <Crud<Participant>
+          path="/participantes"
+          title="Cadastro de participantes"
+          singular="participante"
+          schema={participantSchema}
+          fields={[
+            { name: "nome", label: "Nome completo" },
+            {
+              name: "telefone",
+              label: "Telefone com DDD (opcional)",
+              type: "tel",
+              placeholder: "Opcional — 10 a 15 dígitos com DDD",
+              help: "Opcional. Se informado, digite somente números (10 a 15 dígitos).",
+            },
+            {
+              name: "sexo",
+              label: "Sexo",
+              type: "select",
+              options: Object.entries(sexLabels).map(([value, label]) => ({
+                value,
+                label,
+              })),
+            },
+            { name: "nascimento", label: "Nascimento", type: "date" },
+          ]}
+          initial={(p) => ({
+            nome: p.nome || "",
+            telefone: p.telefone ?? "",
+            sexo: p.sexo,
+            nascimento: dateOnly(p.nascimento),
+          })}
+          body={(v) => ({
+            ...v,
+            telefone: v.telefone.trim() === "" ? null : v.telefone.trim(),
+          })}
+          columns={[
+            { title: "Nome", cell: (p) => <strong>{p.nome || "—"}</strong> },
+            { title: "Telefone", cell: (p) => p.telefone || "—" },
+            { title: "Sexo", cell: (p) => sexLabels[p.sexo] },
+            { title: "Nascimento", cell: (p) => formatDate(p.nascimento) },
+          ]}
+        />
+      )}
     </>
   );
 }
 
 export function StudyParticipants() {
-  const { study, collecting, canLink, canCollect, isInterventionist } =
+  const { session } = useAuth();
+  const { study, myRole, collecting, canLink, canCollect, isInterventionist } =
     useStudy();
+  const isAdmin = Boolean(session?.user.isAdmin);
+  const isPseudonymized = !isAdmin && myRole === "viewer";
+  const showTelefone = Boolean(
+    isAdmin || myRole === "owner" || myRole === "study_admin",
+  );
   const [trash, setTrash] = useState(false);
   const [add, setAdd] = useState(false);
   const [search, setSearch] = useState("");
@@ -98,12 +126,15 @@ export function StudyParticipants() {
       )
       .map((p) => ({
         value: String(p.id),
-        label: p.nome,
+        label: p.nome || `Participante #${p.id}`,
         description: formatDate(p.nascimento),
       })) || [];
   const filtered =
     rows.data?.filter((p) =>
-      `${p.codigo} ${p.participante.nome}`
+      (isPseudonymized
+        ? p.codigo
+        : `${p.codigo} ${p.participante?.nome || ""}`
+      )
         .toLowerCase()
         .includes(search.toLowerCase()),
     ) || [];
@@ -148,7 +179,11 @@ export function StudyParticipants() {
       <div className="searchbox">
         <input
           aria-label="Buscar participantes do estudo"
-          placeholder="Buscar por nome ou código…"
+          placeholder={
+            isPseudonymized
+              ? "Buscar por código…"
+              : "Buscar por nome ou código…"
+          }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -160,8 +195,8 @@ export function StudyParticipants() {
               <thead>
                 <tr>
                   <th>Código</th>
-                  <th>Nome</th>
-                  <th>Telefone</th>
+                  {!isPseudonymized && <th>Nome</th>}
+                  {showTelefone && <th>Telefone</th>}
                   <th>Sexo</th>
                   <th>Nascimento</th>
                   <th>Vinculado em</th>
@@ -169,52 +204,68 @@ export function StudyParticipants() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <span className="code">{p.codigo}</span>
-                    </td>
-                    <td>
-                      <strong>{p.participante.nome}</strong>
-                    </td>
-                    <td>{p.participante.telefone || "—"}</td>
-                    <td>{sexLabels[p.participante.sexo]}</td>
-                    <td>{formatDate(p.participante.nascimento)}</td>
-                    <td>{formatDate(p.createdAt)}</td>
-                    <td>
-                      <div className="actions">
-                        {trash ? (
-                          canLink && (
-                            <ConfirmAction
-                              path={`${path}/${p.participanteId}/restaurar`}
-                              method="PATCH"
-                              label="Restaurar"
-                              description="O vínculo ficará ativo novamente."
-                            />
-                          )
-                        ) : (
-                          <>
-                            <Link
-                              className="btn small secondary"
-                              to={`visitas/${p.participanteId}`}
-                            >
-                              {canCollect
-                                ? "Visitas e coleta"
-                                : "Visitas (leitura)"}
-                            </Link>
-                            {canLink && collecting && (
+                {filtered.map((p) => {
+                  const sexo = p.participante?.sexo ?? p.sexoCongelado ?? null;
+                  return (
+                    <tr key={p.id}>
+                      <td>
+                        <span className="code">{p.codigo}</span>
+                      </td>
+                      {!isPseudonymized && (
+                        <td>
+                          <strong>{p.participante?.nome || p.codigo}</strong>
+                        </td>
+                      )}
+                      {showTelefone && (
+                        <td>{p.participante?.telefone || "—"}</td>
+                      )}
+                      <td>{sexo ? sexLabels[sexo] : "—"}</td>
+                      <td>
+                        {p.participante?.nascimento
+                          ? formatDate(p.participante.nascimento)
+                          : "—"}
+                      </td>
+                      <td>{formatDate(p.createdAt)}</td>
+                      <td>
+                        <div className="actions">
+                          {trash ? (
+                            canLink &&
+                            collecting && (
                               <ConfirmAction
-                                path={`${path}/${p.participanteId}`}
-                                label="Desvincular"
-                                description="O participante continuará no cadastro global. Vínculos com visitas não podem ser removidos."
+                                path={`${path}/${p.participanteId}/restaurar`}
+                                method="PATCH"
+                                label="Restaurar"
+                                description="O vínculo ficará ativo novamente."
                               />
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                            )
+                          ) : (
+                            <>
+                              {p.participanteId != null && (
+                                <Link
+                                  className="btn small secondary"
+                                  to={`visitas/${p.participanteId}`}
+                                >
+                                  {canCollect
+                                    ? "Visitas e coleta"
+                                    : "Visitas (leitura)"}
+                                </Link>
+                              )}
+                              {canLink &&
+                                collecting &&
+                                p.participanteId != null && (
+                                  <ConfirmAction
+                                    path={`${path}/${p.participanteId}`}
+                                    label="Desvincular"
+                                    description="O participante continuará na base de participantes acessíveis pelos seus estudos. Vínculos com visitas não podem ser removidos."
+                                  />
+                                )}
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -230,7 +281,8 @@ export function StudyParticipants() {
           }}
         >
           <p className="muted mb-4">
-            Selecione uma pessoa do cadastro global. Precisa cadastrar alguém?{" "}
+            Selecione uma pessoa acessível pelos seus estudos. Precisa cadastrar
+            alguém?{" "}
             <Link className="text-link" to="/participantes">
               Abrir participantes
             </Link>

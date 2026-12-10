@@ -381,6 +381,12 @@ export function ImportPage() {
           {step === 1 && (
             <>
               <h2>Enviar planilha de dados</h2>
+              {!collecting && (
+                <p className="notice warning mb-4">
+                  A importação de dados só pode ser confirmada quando o estudo
+                  está <strong>Em andamento</strong>.
+                </p>
+              )}
               <div className="notice">
                 <div>
                   <strong>Orientações rápidas antes de enviar:</strong>
