@@ -338,6 +338,21 @@ export function ForgotPasswordPage() {
             <div className="success-mark">✓</div>
             <h1>Verifique seu e-mail</h1>
             <p className="muted my-5">{sentMessage}</p>
+            <p className="notice">
+              <span>
+                Usa e-mail <strong>@unioeste.br</strong>? Caso não apareça na
+                caixa de entrada ou no Lixo Eletrônico, verifique a{" "}
+                <a
+                  href="https://security.microsoft.com/quarantine"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-link"
+                >
+                  Quarentena da Microsoft
+                </a>{" "}
+                e clique em <strong>Liberar</strong>.
+              </span>
+            </p>
             <Link className="btn" to="/login">
               Voltar ao login
             </Link>
@@ -591,6 +606,21 @@ export function VerifyEmailPage() {
               {state.fromLogin
                 ? "Sua conta ainda precisa confirmar o endereço de e-mail antes da liberação. Digite o código de 6 dígitos recebido ou solicite um novo código."
                 : "Enviamos um código de 6 dígitos para o seu e-mail. Após confirmar, sua solicitação seguirá para aprovação de um administrador."}
+            </p>
+            <p className="notice">
+              <span>
+                Usa e-mail <strong>@unioeste.br</strong>? Caso não encontre na
+                caixa de entrada ou no Lixo Eletrônico, confira a{" "}
+                <a
+                  href="https://security.microsoft.com/quarantine"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-link"
+                >
+                  Quarentena da Microsoft
+                </a>{" "}
+                e libere a mensagem do BioRehab Lab.
+              </span>
             </p>
             <SchemaForm
               schema={verifyEmailSchema}
