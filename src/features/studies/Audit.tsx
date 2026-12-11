@@ -7,7 +7,7 @@ import {
   Printer,
   ShieldCheck,
 } from "lucide-react";
-import { Empty, QueryState } from "../../components/ui";
+import { Brand, Empty, QueryState, UnioesteLogo } from "../../components/ui";
 import {
   formatDate,
   roleLabels,
@@ -96,6 +96,16 @@ export function AuditPage() {
 
   return (
     <div className="audit-dossier">
+      <div className="print-only print-dossier-header">
+        <div>
+          <Brand showSubtitle />
+          <p className="muted text-xs mt-1">
+            {study.nome} ({study.sigla})
+            {study.caae ? ` · CAAE: ${study.caae}` : ""}
+          </p>
+        </div>
+        <UnioesteLogo variant="full" />
+      </div>
       <div className="section-heading">
         <div>
           <p className="eyebrow">EVIDÊNCIA CIENTÍFICA & LGPD</p>

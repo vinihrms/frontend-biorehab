@@ -919,7 +919,7 @@ export function StudyOverview() {
         </section>
       </div>
       {canAnonymize && (
-        <section className="panel mb-6">
+        <section className="panel panel-danger mb-6">
           <div className="section-heading">
             <div>
               <p className="eyebrow">GOVERNANÇA LGPD · PÓS-GUARDA</p>
@@ -973,7 +973,7 @@ export function StudyOverview() {
               placeholder={study.sigla}
             />
           </div>
-          <div className="modal-actions">
+          <div className="form-actions">
             <button
               type="button"
               className="btn secondary"

@@ -16,14 +16,89 @@ import { useWrite } from "../lib/query";
 import unioesteLogoFull from "../Logo_unioeste.png";
 import unioesteLogoMark from "../Logo_unioeste_u.png";
 
-export function Brand() {
+export function BioRehabMark({ className = "" }: { className?: string }) {
+  const uid = useId().replace(/:/g, "");
+  const navyId = `br-navy-${uid}`;
+  const greenId = `br-green-${uid}`;
   return (
-    <span className="brand">
-      <span className="brand-icon">
-        <FlaskConical size={21} />
-      </span>
-      <span>
-        Rehab<span className="text-teal-700">DATA</span>
+    <svg
+      viewBox="0 0 240 168"
+      fill="none"
+      aria-hidden="true"
+      className={`biorehab-mark ${className}`.trim()}
+    >
+      <defs>
+        <linearGradient
+          id={navyId}
+          x1="40"
+          y1="15"
+          x2="155"
+          y2="145"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="#0A1E68" />
+          <stop offset="100%" stopColor="#173FA8" />
+        </linearGradient>
+        <linearGradient
+          id={greenId}
+          x1="20"
+          y1="90"
+          x2="210"
+          y2="55"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="#15471C" />
+          <stop offset="55%" stopColor="#226B2B" />
+          <stop offset="100%" stopColor="#3F933A" />
+        </linearGradient>
+      </defs>
+      <ellipse
+        cx="118"
+        cy="24"
+        rx="12"
+        ry="13.5"
+        transform="rotate(-12 118 24)"
+        fill={`url(#${navyId})`}
+      />
+      <path
+        d="M107 43 C90 41 68 45 52 55 C68 52 84 51 95 57 C101 66 96 86 84 103 C72 119 56 132 45 139 C64 133 84 120 98 103 C109 89 114 75 117 65 C124 72 135 72 146 65 C156 59 163 48 168 38 C158 46 147 52 137 52 C128 52 121 44 107 43 Z"
+        fill={`url(#${navyId})`}
+      />
+      <path
+        d="M118 82 C132 82 142 92 143 105 C144 120 133 135 120 150 C125 134 128 121 124 111 C121 103 114 98 106 96 C110 90 114 85 118 82 Z"
+        fill={`url(#${greenId})`}
+      />
+      <path
+        d="M135 34 C178 30 212 37 215 56 C218 76 177 104 122 120 C67 135 20 132 16 111 C13 96 34 78 69 64 C44 79 31 94 34 105 C38 120 80 120 124 106 C172 91 205 66 202 51 C200 39 171 34 135 34 Z"
+        fill={`url(#${greenId})`}
+      />
+    </svg>
+  );
+}
+
+export function Brand({
+  showSubtitle = false,
+  className = "",
+}: {
+  showSubtitle?: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`brand ${showSubtitle ? "brand-with-subtitle" : ""} ${className}`.trim()}
+    >
+      <BioRehabMark className="brand-mark-svg" />
+      <span className="brand-copy">
+        <span className="brand-wordmark">
+          <span className="brand-bio">BioRehab</span>{" "}
+          <span className="brand-lab">LAB</span>
+        </span>
+        {showSubtitle && (
+          <span className="brand-subtitle">
+            Laboratório de Reabilitação Física, Desempenho e Biodinâmica
+            Integrativa
+          </span>
+        )}
       </span>
     </span>
   );
@@ -88,7 +163,7 @@ export function PageTitle({
   return (
     <div className="page-heading">
       <div>
-        <p className="eyebrow">UNIOESTE · BIOREHAB LAB / REHABDATA</p>
+        <p className="eyebrow">UNIOESTE · BIOREHAB LAB</p>
         <h1>{title}</h1>
         {description && <p className="muted mt-2">{description}</p>}
       </div>

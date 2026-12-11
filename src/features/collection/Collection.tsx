@@ -19,6 +19,7 @@ import {
   dateOnly,
   formatDate,
   parseOptionsList,
+  sexLabels,
   sortByOrder,
   today,
   variableOptions,
@@ -87,6 +88,8 @@ function Visits({
   const consentRevoked = Boolean(participation.tcleRevogadoEm);
   const isAnonymized =
     participation.participanteId == null || Boolean(participation.anonimizadoEm);
+  const participantSex =
+    participation.participante?.sexo ?? participation.sexoCongelado ?? null;
   const canMutate =
     collecting && canCollect && !consentRevoked && !isAnonymized;
   const allowCreate = canMutate;
@@ -100,7 +103,30 @@ function Visits({
             {isAnonymized ? " · Anonimizado" : ""}
           </p>
           <h2>{participation.participante?.nome || participation.codigo}</h2>
-          <p className="muted">Visitas e medições do participante</p>
+          <div className="participant-summary-bar">
+            {participantSex && (
+              <span className="badge">{sexLabels[participantSex]}</span>
+            )}
+            {participation.tcleRevogadoEm ? (
+              <span className="badge badge-danger">
+                TCLE revogado ({formatDate(participation.tcleRevogadoEm)})
+              </span>
+            ) : participation.tcleAceitoEm ? (
+              <span className="badge badge-info">
+                TCLE aceito ({participation.tcleVersao || "v1.0"})
+              </span>
+            ) : (
+              <span className="badge badge-warn">TCLE pendente</span>
+            )}
+            {isAnonymized && (
+              <span className="badge badge-info">Somente leitura</span>
+            )}
+            {query.data && (
+              <span className="badge">
+                {query.data.length} visita(s) registrada(s)
+              </span>
+            )}
+          </div>
         </div>
         <div className="actions">
           {canCollect && (

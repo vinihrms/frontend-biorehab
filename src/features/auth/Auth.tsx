@@ -198,7 +198,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     <div className="auth-background">
       <div className="auth-card">
         <div className="auth-brand-header">
-          <Brand />
+          <Brand showSubtitle />
           <UnioesteLogo className="auth-unioeste-logo" />
         </div>
         {created ? (

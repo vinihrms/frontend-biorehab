@@ -49,7 +49,7 @@ import { CatalogPage } from "./features/catalog/Catalog";
 import { CollectionPage } from "./features/collection/Collection";
 import { PendingUsersPage } from "./features/admin/PendingUsers";
 import { UserDetailPage, UsersLayout, UsersPage } from "./features/admin/Users";
-import { Brand, Empty, UnioesteLogo } from "./components/ui";
+import { BioRehabMark, Brand, Empty, UnioesteLogo } from "./components/ui";
 import { queryClient } from "./lib/query";
 
 function Shell() {
@@ -82,7 +82,7 @@ function Shell() {
       )}
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="sidebar-brand">
-          <Link to="/" aria-label="RehabDATA início">
+          <Link to="/" aria-label="BioRehab Lab início">
             <Brand />
           </Link>
           <button
@@ -125,8 +125,8 @@ function Shell() {
               <UnioesteLogo variant="mark" className="lab-note-logo" />
             </span>
             <div>
-              <strong>BioRehab Lab · Unioeste</strong>
-              <p>Ciência que move pessoas.</p>
+              <strong>Unioeste · BioRehab Lab</strong>
+              <p>Biodinâmica Integrativa</p>
             </div>
           </div>
           <button onClick={logout} className="logout">
@@ -149,11 +149,13 @@ function Shell() {
             <Link
               to="/"
               className="mobile-only topbar-mobile-brand"
-              aria-label="RehabDATA Unioeste início"
+              aria-label="BioRehab Lab Unioeste início"
             >
               <UnioesteLogo variant="mark" className="topbar-u-logo" />
+              <BioRehabMark className="topbar-u-logo" />
               <span>
-                Rehab<span className="text-teal-700">DATA</span>
+                <span className="brand-bio">BioRehab</span>{" "}
+                <span className="brand-lab">LAB</span>
               </span>
             </Link>
             <p className="header-caption">
@@ -166,12 +168,12 @@ function Shell() {
                     ? "Usuários"
                     : location.pathname.startsWith("/participantes")
                       ? "Participantes"
-                      : "RehabDATA"}
+                      : "BioRehab Lab"}
             </p>
           </div>
           <div className="user-block">
             <div className="avatar">
-              {session?.user.nome?.slice(0, 2).toUpperCase() || "RD"}
+              {session?.user.nome?.slice(0, 2).toUpperCase() || "BL"}
             </div>
             <div>
               <strong>{session?.user.nome || "Pesquisador"}</strong>
@@ -189,7 +191,10 @@ function Shell() {
           <Outlet />
         </main>
         <footer className="workspace-footer">
-          <span>RehabDATA · BioRehab Lab · Unioeste</span>
+          <span>
+            BioRehab Lab · Laboratório de Reabilitação Física, Desempenho e
+            Biodinâmica Integrativa
+          </span>
           <span>Universidade Estadual do Oeste do Paraná</span>
         </footer>
       </div>

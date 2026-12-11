@@ -536,20 +536,20 @@ export function RecruitmentPage() {
         {consortQuery.data && (
           <div className="panel mb-4">
             <p className="eyebrow">MÉTRICAS CONSORT (RETENÇÃO LGPD)</p>
-            <dl className="details-grid mt-2">
-              <div>
+            <dl className="consort-funnel">
+              <div className="consort-metric">
                 <dt>Total inscritos</dt>
                 <dd>{consortQuery.data.inscritos}</dd>
               </div>
-              <div>
+              <div className="consort-metric metric-success">
                 <dt>Aprovados</dt>
                 <dd>{consortQuery.data.aprovados}</dd>
               </div>
-              <div>
+              <div className="consort-metric metric-warn">
                 <dt>Recusados</dt>
                 <dd>{consortQuery.data.recusados}</dd>
               </div>
-              <div>
+              <div className="consort-metric metric-muted">
                 <dt>Expurgados (retenção)</dt>
                 <dd>
                   {consortQuery.data.expurgados}
@@ -903,7 +903,7 @@ export function PublicRecruitmentPage() {
     <div className="auth-background">
       <div className="public-card">
         <div className="auth-brand-header">
-          <Brand />
+          <Brand showSubtitle />
           <UnioesteLogo className="auth-unioeste-logo" />
         </div>
         {formQuery.isPending ? (
