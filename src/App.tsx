@@ -23,7 +23,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import {
   AuthPage,
   AuthProvider,
+  ForgotPasswordPage,
   Protected,
+  ResetPasswordPage,
+  VerifyEmailPage,
   useAuth,
 } from "./features/auth/Auth";
 import {
@@ -207,6 +210,9 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<AuthPage key="login" />} />
       <Route path="/cadastro" element={<AuthPage key="register" register />} />
+      <Route path="/verificar-email" element={<VerifyEmailPage />} />
+      <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
+      <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
       <Route
         path="/recrutamento/:tokenPublico"
         element={<PublicRecruitmentPage />}

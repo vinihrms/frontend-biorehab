@@ -17,6 +17,28 @@ export const registerSchema = loginSchema.extend({
   password: z.string().min(6, "Use pelo menos 6 caracteres.").max(255),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.email("Informe um email válido.").max(254),
+});
+
+export const resetPasswordSchema = z
+  .object({
+    password: z.string().min(6, "Use pelo menos 6 caracteres.").max(255),
+    confirmPassword: z.string().min(1, "Confirme sua nova senha."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "As senhas não coincidem.",
+  });
+
+export const verifyEmailSchema = z.object({
+  email: z.email("Informe um email válido.").max(254),
+  codigo: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Informe o código numérico de 6 dígitos."),
+});
+
 export const studySchema = z.object({
   nome: z.string().trim().min(3).max(100),
   sigla: required
