@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -7,12 +7,14 @@ import {
   ArrowRight,
   Check,
   Copy,
+  Link2,
   LoaderCircle,
   Plus,
   RefreshCw,
   Trash2,
   UserPlus,
 } from "lucide-react";
+import { Autocomplete, normalizeSearch } from "../../components/Autocomplete";
 import {
   Brand,
   ConfirmAction,
@@ -24,13 +26,16 @@ import {
 } from "../../components/ui";
 import { publicCandidateSchema } from "../../domain/schemas";
 import {
+  active,
   candidateStatusLabels,
+  dateOnly,
   formatDate,
   parseOptionsList,
   recruitmentFieldTypeLabels,
   sexLabels,
   type CandidateStatus,
   type ConsortMetrics,
+  type Participant,
   type RecruitmentField,
   type RecruitmentFieldType,
   type RecruitmentForm,
@@ -64,6 +69,67 @@ function isCandidateConverted(c: StudyCandidate): boolean {
       c.participante != null ||
       c.participacaoEstudo != null,
   );
+}
+
+function onlyDigits(val?: string | null): string {
+  return (val || "").replace(/\D/g, "");
+}
+
+function findPossibleParticipantMatches(
+  candidate: StudyCandidate,
+  participants: Participant[],
+): Array<{ participant: Participant; reasons: string[]; score: number }> {
+  const candName = normalizeSearch(candidate.nome);
+  const candFirstToken = candName.split(/\s+/)[0] || "";
+  const candPhone = onlyDigits(candidate.telefone);
+  const candBirth = candidate.nascimento ? dateOnly(candidate.nascimento) : "";
+
+  const matches: Array<{
+    participant: Participant;
+    reasons: string[];
+    score: number;
+  }> = [];
+
+  for (const p of participants) {
+    const pName = normalizeSearch(p.nome || "");
+    const pPhone = onlyDigits(p.telefone);
+    const pBirth = p.nascimento ? dateOnly(p.nascimento) : "";
+
+    const reasons: string[] = [];
+    let score = 0;
+
+    if (candPhone.length >= 10 && pPhone === candPhone) {
+      reasons.push("mesmo telefone");
+      score += 4;
+    }
+    if (candBirth && pBirth === candBirth) {
+      reasons.push("mesma data de nascimento");
+      score += 3;
+    }
+    if (
+      candName.length >= 3 &&
+      (pName === candName ||
+        pName.startsWith(`${candName} `) ||
+        candName.startsWith(`${pName} `) ||
+        (candFirstToken.length >= 3 &&
+          (pName === candFirstToken || pName.startsWith(`${candFirstToken} `))))
+    ) {
+      reasons.push("nome compatível");
+      score += pName === candName ? 3 : 2;
+    }
+
+    if (score > 0) {
+      matches.push({ participant: p, reasons, score });
+    }
+  }
+
+  return matches
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        (a.participant.nome || "").localeCompare(b.participant.nome || ""),
+    )
+    .slice(0, 5);
 }
 
 export function RecruitmentPage() {
@@ -129,6 +195,64 @@ export function RecruitmentPage() {
   const [editNotes, setEditNotes] = useState("");
   const [viewAnswers, setViewAnswers] = useState<StudyCandidate | null>(null);
   const [convertedIds, setConvertedIds] = useState<string[]>([]);
+  const [convertCandidate, setConvertCandidate] =
+    useState<StudyCandidate | null>(null);
+  const [convertMode, setConvertMode] = useState<"new" | "existing">("new");
+  const [selectedParticipantId, setSelectedParticipantId] = useState("");
+  const [autoKey, setAutoKey] = useState(0);
+
+  const participantsQuery = useQuery({
+    queryKey: ["api", "/participantes"],
+    enabled: Boolean(convertCandidate),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      try {
+        const res = await request<Participant[]>("/participantes", { signal });
+        return Array.isArray(res) ? res : [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const activeParticipants = useMemo(
+    () => active(participantsQuery.data),
+    [participantsQuery.data],
+  );
+
+  const participantOptions = useMemo(
+    () =>
+      activeParticipants
+        .filter((p) => Boolean(p.nome))
+        .map((p) => ({
+          value: String(p.id),
+          label: p.nome || `Participante #${p.id}`,
+          description: [
+            `Nasc.: ${formatDate(p.nascimento)}`,
+            p.telefone ? `Tel.: ${p.telefone}` : null,
+            sexLabels[p.sexo],
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        })),
+    [activeParticipants],
+  );
+
+  const possibleMatches = useMemo(
+    () =>
+      convertCandidate
+        ? findPossibleParticipantMatches(convertCandidate, activeParticipants)
+        : [],
+    [convertCandidate, activeParticipants],
+  );
+
+  const openConvertModal = (c: StudyCandidate) => {
+    setConvertCandidate(c);
+    setConvertMode("new");
+    setSelectedParticipantId("");
+    setAutoKey((k) => k + 1);
+    write.reset();
+  };
 
   useEffect(() => {
     if (formQuery.isPending) return;
@@ -639,29 +763,21 @@ export function RecruitmentPage() {
                                   Atualizar
                                 </button>
                                 {collecting && c.status !== "RECUSADO" && (
-                                  <ConfirmAction
-                                    path={`/estudos/${study.id}/candidatos/${c.id}/converter`}
-                                    method="POST"
-                                    label={
-                                      converted
-                                        ? "Já convertido"
-                                        : "Converter em participante"
-                                    }
-                                    description={`Criar cadastro de participante e vincular ${c.nome} automaticamente ao estudo?`}
+                                  <button
+                                    type="button"
+                                    className="btn small"
                                     disabled={converted}
                                     title={
                                       converted
                                         ? "Candidato já convertido em participante"
                                         : undefined
                                     }
-                                    onDone={() =>
-                                      setConvertedIds((prev) =>
-                                        prev.includes(convertedKey)
-                                          ? prev
-                                          : [...prev, convertedKey],
-                                      )
-                                    }
-                                  />
+                                    onClick={() => openConvertModal(c)}
+                                  >
+                                    {converted
+                                      ? "Já convertido"
+                                      : "Converter em participante"}
+                                  </button>
                                 )}
                               </>
                             )}
@@ -681,6 +797,191 @@ export function RecruitmentPage() {
           )}
         </QueryState>
       </section>
+
+      {convertCandidate && (
+        <Modal
+          wide
+          title={`Converter candidato · ${convertCandidate.nome}`}
+          onClose={() => {
+            if (!write.isPending) setConvertCandidate(null);
+          }}
+        >
+          <div className="form-fields">
+            <div className="panel">
+              <div className="text-sm">
+                <strong>{convertCandidate.nome}</strong>
+              </div>
+              <p className="muted text-xs mt-1">
+                {sexLabels[convertCandidate.sexo]} · Nasc.:{" "}
+                {formatDate(convertCandidate.nascimento)}
+                {convertCandidate.telefone
+                  ? ` · Tel.: ${convertCandidate.telefone}`
+                  : ""}
+              </p>
+            </div>
+
+            {possibleMatches.length > 0 && (
+              <div className="notice warning" style={{ marginBlock: 0 }}>
+                <div className="w-full">
+                  <strong>
+                    Possível cadastro já existente encontrado no sistema:
+                  </strong>
+                  <ul className="mt-2 space-y-2">
+                    {possibleMatches.map(({ participant: p, reasons }) => {
+                      const isPicked =
+                        convertMode === "existing" &&
+                        selectedParticipantId === String(p.id);
+                      return (
+                        <li
+                          key={p.id}
+                          className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f0dfba]"
+                        >
+                          <div className="text-xs">
+                            <strong className="text-sm">{p.nome}</strong>
+                            <div>
+                              Nasc.: {formatDate(p.nascimento)}
+                              {p.telefone ? ` · Tel.: ${p.telefone}` : ""} ·{" "}
+                              <em>{reasons.join(", ")}</em>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className={`btn small ${isPicked ? "" : "secondary"}`}
+                            onClick={() => {
+                              setConvertMode("existing");
+                              setSelectedParticipantId(String(p.id));
+                              setAutoKey((k) => k + 1);
+                            }}
+                          >
+                            <Link2 size={14} />
+                            {isPicked ? "Selecionado" : "Usar este cadastro"}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            <fieldset>
+              <legend>Como deseja vincular este candidato ao estudo?</legend>
+              <div className="option-grid">
+                <label
+                  className={`option-card ${convertMode === "new" ? "selected" : ""}`}
+                >
+                  <input
+                    type="radio"
+                    name="convert-mode"
+                    checked={convertMode === "new"}
+                    onChange={() => {
+                      setConvertMode("new");
+                      setSelectedParticipantId("");
+                    }}
+                  />
+                  <div>
+                    <strong>Criar novo participante</strong>
+                    <p className="muted text-xs mt-1">
+                      Cria um novo cadastro civil com os dados preenchidos no
+                      formulário e vincula ao estudo.
+                    </p>
+                  </div>
+                </label>
+                <label
+                  className={`option-card ${convertMode === "existing" ? "selected" : ""}`}
+                >
+                  <input
+                    type="radio"
+                    name="convert-mode"
+                    checked={convertMode === "existing"}
+                    onChange={() => setConvertMode("existing")}
+                  />
+                  <div>
+                    <strong>Vincular a participante existente</strong>
+                    <p className="muted text-xs mt-1">
+                      Reaproveita um cadastro já existente no sistema para
+                      evitar duplicidade.
+                    </p>
+                  </div>
+                </label>
+              </div>
+            </fieldset>
+
+            {convertMode === "existing" && (
+              <div className="field">
+                <label htmlFor="convert-existing-participant">
+                  Buscar participante já cadastrado
+                </label>
+                <Autocomplete
+                  key={autoKey}
+                  id="convert-existing-participant"
+                  options={participantOptions}
+                  value={selectedParticipantId}
+                  onChange={setSelectedParticipantId}
+                  onBlur={() => {}}
+                  loading={participantsQuery.isPending}
+                  placeholder="Digite pelo menos 2 caracteres do nome completo…"
+                />
+                <p className="field-help">
+                  O cadastro civil existente será preservado, vinculando o
+                  participante ao estudo com o TCLE aceito na inscrição.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <ErrorNotice error={write.error} />
+
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={write.isPending}
+              onClick={() => setConvertCandidate(null)}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={
+                write.isPending ||
+                (convertMode === "existing" && !selectedParticipantId)
+              }
+              onClick={() => {
+                const candidate = convertCandidate;
+                const convertedKey = `${study.id}-${candidate.id}`;
+                write.mutate(
+                  {
+                    path: `/estudos/${study.id}/candidatos/${candidate.id}/converter`,
+                    method: "POST",
+                    body:
+                      convertMode === "existing"
+                        ? { participanteId: Number(selectedParticipantId) }
+                        : {},
+                  },
+                  {
+                    onSuccess: () => {
+                      setConvertedIds((prev) =>
+                        prev.includes(convertedKey)
+                          ? prev
+                          : [...prev, convertedKey],
+                      );
+                      setConvertCandidate(null);
+                    },
+                  },
+                );
+              }}
+            >
+              {write.isPending
+                ? "Processando…"
+                : convertMode === "existing"
+                  ? "Vincular participante existente"
+                  : "Converter em participante"}
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {viewAnswers && (
         <Modal

@@ -393,4 +393,74 @@ describe("funcionalidades v2 BioRehabLab", () => {
       screen.queryByRole("button", { name: "Converter em participante" }),
     ).not.toBeInTheDocument();
   });
+
+  it("sugere cadastro já existente na conversão de candidato e envia participanteId ao vincular", async () => {
+    mockApi({
+      "/api/estudos/7": studyRunning,
+      "/api/estudos/7/recrutamento": {
+        id: 1,
+        estudoId: 7,
+        tokenPublico: "tok123",
+        ativo: true,
+        titulo: "Recrutamento",
+        camposTriagem: [],
+      },
+      "/api/participantes": [
+        {
+          id: 88,
+          nome: "João Silva Completo",
+          telefone: "45999112233",
+          sexo: "MASCULINO",
+          nascimento: "1995-05-10",
+        },
+      ],
+      "/api/estudos/7/candidatos": [
+        {
+          id: 12,
+          estudoId: 7,
+          nome: "João",
+          telefone: "45999112233",
+          email: null,
+          sexo: "MASCULINO",
+          nascimento: "1995-05-10",
+          status: "PENDENTE",
+          createdAt: "2026-11-20T10:00:00Z",
+        },
+      ],
+      "/api/estudos/7/candidatos/12/converter": {
+        candidato: { id: 12, participanteId: 88, status: "APROVADO" },
+        participacao: { id: 300, codigo: "BIO-001" },
+      },
+    });
+
+    mount("/estudos/7/recrutamento");
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Converter em participante" }),
+    );
+
+    expect(
+      await screen.findByText(/Possível cadastro já existente encontrado/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("João Silva Completo")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Usar este cadastro/i }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Vincular participante existente" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === "/api/estudos/7/candidatos/12/converter" &&
+            (c.body as { participanteId?: number })?.participanteId === 88,
+        ),
+      ).toBe(true),
+    );
+  });
 });

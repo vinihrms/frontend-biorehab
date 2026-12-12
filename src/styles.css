@@ -1344,7 +1344,7 @@ label.field {
   color: #53676e;
   font-weight: 550;
 }
-input:not([type="checkbox"]),
+input:not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {
   width: 100%;
@@ -1359,7 +1359,7 @@ textarea {
     background 0.15s,
     box-shadow 0.15s;
 }
-input:not([type="checkbox"]):focus,
+input:not([type="checkbox"]):not([type="radio"]):focus,
 select:focus,
 textarea:focus {
   background: var(--surface-card);
