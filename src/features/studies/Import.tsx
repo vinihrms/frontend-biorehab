@@ -47,6 +47,31 @@ const targetLabels: Record<ImportColumnTarget, string> = {
   variavel: "Variável (medição)",
 };
 
+function getSheetName(
+  sheet: string | { nome: string } | undefined,
+): string {
+  if (!sheet) return "";
+  return typeof sheet === "string" ? sheet : sheet.nome;
+}
+
+function getValidationStats(validation: ImportValidationResult) {
+  const resumo = validation.resumo;
+  return {
+    linhasValidas: resumo?.linhasValidas ?? validation.linhasValidas ?? 0,
+    linhasComErro: resumo?.linhasComErro ?? validation.linhasComErro ?? 0,
+    participantesNovosEstimados:
+      resumo?.participantesNovosEstimados ??
+      validation.participantesNovosEstimados ??
+      0,
+    visitasEstimadas:
+      resumo?.visitasEstimadas ?? validation.visitasEstimadas ?? 0,
+    medicoesEstimadas:
+      resumo?.medicoesEstimadas ?? validation.medicoesEstimadas ?? 0,
+    novasVariaveisCriar: resumo?.novasVariaveisCriar ?? 0,
+    novosTiposVisitaCriar: resumo?.novosTiposVisitaCriar ?? 0,
+  };
+}
+
 function findSuggestion(
   analysis: ImportAnalysis,
   coluna: string,
@@ -130,7 +155,7 @@ export function ImportPage() {
         },
       );
       setAnalysis(data);
-      setAba(data.abaSelecionada || data.abas?.[0] || "");
+      setAba(data.abaSelecionada || getSheetName(data.abas?.[0]) || "");
       setMappings(
         data.colunas.map((col) => {
           const s = findSuggestion(data, col);
@@ -326,7 +351,7 @@ export function ImportPage() {
                           </strong>
                         </td>
                         <td>{log.layout || "—"}</td>
-                        <td>{log.usuario?.nome || "—"}</td>
+                        <td>{log.usuarioNome || log.usuario?.nome || "—"}</td>
                         <td>
                           {[
                             log.participantesCriados != null
@@ -464,11 +489,14 @@ export function ImportPage() {
                       value={aba}
                       onChange={(e) => setAba(e.target.value)}
                     >
-                      {analysis.abas.map((sheet) => (
-                        <option key={sheet} value={sheet}>
-                          {sheet}
-                        </option>
-                      ))}
+                      {analysis.abas.map((sheet) => {
+                        const name = getSheetName(sheet);
+                        return (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                 )}
@@ -788,112 +816,135 @@ export function ImportPage() {
                   </div>
                 </div>
               ) : (
-                <>
-                  <h2>Relatório de pré-validação (dry-run)</h2>
-                  <div className="stats-grid mt-5">
-                    <div className="stat">
-                      <div>
-                        <p className="muted">Linhas válidas</p>
-                        <strong>{validation.linhasValidas}</strong>
-                      </div>
-                    </div>
-                    <div className="stat">
-                      <div>
-                        <p className="muted">Linhas com erro</p>
-                        <strong>{validation.linhasComErro}</strong>
-                      </div>
-                    </div>
-                    <div className="stat">
-                      <div>
-                        <p className="muted">Novos participantes estimados</p>
-                        <strong>
-                          {validation.participantesNovosEstimados}
-                        </strong>
-                      </div>
-                    </div>
-                    <div className="stat">
-                      <div>
-                        <p className="muted">Visitas estimadas</p>
-                        <strong>{validation.visitasEstimadas}</strong>
-                      </div>
-                    </div>
-                    <div className="stat">
-                      <div>
-                        <p className="muted">Medições estimadas</p>
-                        <strong>{validation.medicoesEstimadas}</strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  {validation.erros?.length > 0 && (
+                (() => {
+                  const stats = getValidationStats(validation);
+                  return (
                     <>
-                      <h3 className="mb-3">
-                        Erros encontrados ({validation.erros.length})
-                      </h3>
-                      <div className="table-wrap mb-5">
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>Linha</th>
-                              <th>Coluna</th>
-                              <th>Valor</th>
-                              <th>Mensagem</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {validation.erros.map((err, i) => (
-                              <tr key={`${err.linha}-${err.coluna}-${i}`}>
-                                <td>
-                                  <strong>{err.linha}</strong>
-                                </td>
-                                <td>{err.coluna || "—"}</td>
-                                <td>
-                                  {err.valor != null ? String(err.valor) : "—"}
-                                </td>
-                                <td>{err.mensagem}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                      <h2>Relatório de pré-validação (dry-run)</h2>
+                      <div className="stats-grid mt-5">
+                        <div className="stat">
+                          <div>
+                            <p className="muted">Linhas válidas</p>
+                            <strong>{stats.linhasValidas}</strong>
+                          </div>
+                        </div>
+                        <div className="stat">
+                          <div>
+                            <p className="muted">Linhas com erro</p>
+                            <strong>{stats.linhasComErro}</strong>
+                          </div>
+                        </div>
+                        <div className="stat">
+                          <div>
+                            <p className="muted">Novos participantes estimados</p>
+                            <strong>{stats.participantesNovosEstimados}</strong>
+                          </div>
+                        </div>
+                        <div className="stat">
+                          <div>
+                            <p className="muted">Visitas estimadas</p>
+                            <strong>{stats.visitasEstimadas}</strong>
+                          </div>
+                        </div>
+                        <div className="stat">
+                          <div>
+                            <p className="muted">Medições estimadas</p>
+                            <strong>{stats.medicoesEstimadas}</strong>
+                          </div>
+                        </div>
+                      </div>
+
+                      {(stats.novasVariaveisCriar > 0 ||
+                        stats.novosTiposVisitaCriar > 0) && (
+                        <p className="notice mt-4">
+                          Ao confirmar, serão criados automaticamente{" "}
+                          {[
+                            stats.novasVariaveisCriar > 0
+                              ? `${stats.novasVariaveisCriar} nova(s) variável(is)`
+                              : null,
+                            stats.novosTiposVisitaCriar > 0
+                              ? `${stats.novosTiposVisitaCriar} novo(s) tipo(s) de visita`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" e ")}
+                          .
+                        </p>
+                      )}
+
+                      {validation.erros?.length > 0 && (
+                        <>
+                          <h3 className="mb-3">
+                            Erros encontrados ({validation.erros.length})
+                          </h3>
+                          <div className="table-wrap mb-5">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>Linha</th>
+                                  <th>Coluna</th>
+                                  <th>Valor</th>
+                                  <th>Mensagem</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {validation.erros.map((err, i) => (
+                                  <tr key={`${err.linha}-${err.coluna}-${i}`}>
+                                    <td>
+                                      <strong>{err.linha}</strong>
+                                    </td>
+                                    <td>{err.coluna || "—"}</td>
+                                    <td>
+                                      {err.valor != null
+                                        ? String(err.valor)
+                                        : "—"}
+                                    </td>
+                                    <td>{err.mensagem}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
+                      )}
+
+                      {!collecting && (
+                        <p className="notice warning">
+                          Para confirmar e gravar os dados, o estudo precisa
+                          estar com status <strong>Em andamento</strong>.
+                        </p>
+                      )}
+
+                      <div className="form-actions">
+                        <button
+                          type="button"
+                          className="btn secondary"
+                          disabled={write.isPending}
+                          onClick={() => setStep(2)}
+                        >
+                          Ajustar mapeamento
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={
+                            !collecting ||
+                            stats.linhasValidas === 0 ||
+                            write.isPending
+                          }
+                          onClick={() => void handleConfirm()}
+                        >
+                          {write.isPending ? (
+                            <LoaderCircle size={16} className="animate-spin" />
+                          ) : null}
+                          {write.isPending
+                            ? "Importando dados…"
+                            : "Confirmar importação"}
+                        </button>
                       </div>
                     </>
-                  )}
-
-                  {!collecting && (
-                    <p className="notice warning">
-                      Para confirmar e gravar os dados, o estudo precisa estar
-                      com status <strong>Em andamento</strong>.
-                    </p>
-                  )}
-
-                  <div className="form-actions">
-                    <button
-                      type="button"
-                      className="btn secondary"
-                      disabled={write.isPending}
-                      onClick={() => setStep(2)}
-                    >
-                      Ajustar mapeamento
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={
-                        !collecting ||
-                        validation.linhasValidas === 0 ||
-                        write.isPending
-                      }
-                      onClick={() => void handleConfirm()}
-                    >
-                      {write.isPending ? (
-                        <LoaderCircle size={16} className="animate-spin" />
-                      ) : null}
-                      {write.isPending
-                        ? "Importando dados…"
-                        : "Confirmar importação"}
-                    </button>
-                  </div>
-                </>
+                  );
+                })()
               )}
             </>
           )}

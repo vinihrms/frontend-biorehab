@@ -466,9 +466,15 @@ export interface ImportSuggestion {
   confianca?: number;
 }
 
+export interface ImportSheetInfo {
+  nome: string;
+  totalLinhas?: number;
+  colunas?: string[];
+}
+
 export interface ImportAnalysis {
   sessionId: string;
-  abas?: string[];
+  abas?: Array<string | ImportSheetInfo>;
   abaSelecionada?: string;
   colunas: string[];
   totalLinhas: number;
@@ -485,13 +491,28 @@ export interface ImportValidationError {
   mensagem: string;
 }
 
-export interface ImportValidationResult {
+export interface ImportValidationSummary {
+  totalLinhasArquivo?: number;
   linhasValidas: number;
   linhasComErro: number;
   participantesNovosEstimados: number;
+  participantesExistentesEncontrados?: number;
   visitasEstimadas: number;
   medicoesEstimadas: number;
+  novasVariaveisCriar?: number;
+  novosTiposVisitaCriar?: number;
+}
+
+export interface ImportValidationResult {
+  valido?: boolean;
+  resumo?: ImportValidationSummary;
+  linhasValidas?: number;
+  linhasComErro?: number;
+  participantesNovosEstimados?: number;
+  visitasEstimadas?: number;
+  medicoesEstimadas?: number;
   erros: ImportValidationError[];
+  totalErros?: number;
 }
 
 export interface ImportLog {
@@ -503,10 +524,12 @@ export interface ImportLog {
   status?: string;
   linhasProcessadas?: number;
   linhasImportadas?: number;
+  linhasIgnoradas?: number;
   linhasComErro?: number;
   participantesCriados?: number;
   visitasCriadas?: number;
   medicoesCriadas?: number;
+  usuarioNome?: string;
   usuario?: { id?: number; nome: string };
 }
 
