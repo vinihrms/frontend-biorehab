@@ -34,6 +34,7 @@ import {
   StudyLayout,
   StudyOverview,
 } from "./features/studies/Studies";
+import { FollowupPage } from "./features/studies/Followup";
 import {
   ParticipantsPage,
   StudyParticipants,
@@ -224,6 +225,7 @@ export function AppRoutes() {
           <Route path="estudos/:studyId" element={<StudyLayout />}>
             <Route index element={<StudyOverview />} />
             <Route path="participantes" element={<StudyParticipants />} />
+            <Route path="acompanhamento" element={<FollowupPage />} />
             <Route
               path="participantes/visitas/:participantId"
               element={<CollectionPage />}

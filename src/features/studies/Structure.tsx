@@ -74,6 +74,10 @@ interface VariableFormValues {
   options: string;
   formula: string;
   casasDecimais: number;
+  obrigatoria: boolean;
+  valorMin: string;
+  valorMax: string;
+  bloqueioLimite: boolean;
 }
 
 function VariableForm({
@@ -110,6 +114,10 @@ function VariableForm({
           options: "",
           formula: "",
           casasDecimais: 2,
+          obrigatoria: false,
+          valorMin: "",
+          valorMax: "",
+          bloqueioLimite: false,
         }
       : {
           nome: editing.nome,
@@ -119,6 +127,16 @@ function VariableForm({
           options: variableOptions(editing).join(", "),
           formula: editing.formula || "",
           casasDecimais: editing.casasDecimais ?? 2,
+          obrigatoria: Boolean(editing.obrigatoria),
+          valorMin:
+            editing.valorMin !== null && editing.valorMin !== undefined
+              ? String(editing.valorMin)
+              : "",
+          valorMax:
+            editing.valorMax !== null && editing.valorMax !== undefined
+              ? String(editing.valorMax)
+              : "",
+          bloqueioLimite: Boolean(editing.bloqueioLimite),
         },
   });
 
@@ -147,6 +165,9 @@ function VariableForm({
           nome: values.nome,
           unidade: values.unidade,
           dataType: values.dataType,
+          ...(values.dataType !== "calculated"
+            ? { obrigatoria: Boolean(values.obrigatoria) }
+            : {}),
         };
         if (values.dataType === "choice") {
           body.allowMultiple = Boolean(values.allowMultiple);
@@ -154,6 +175,17 @@ function VariableForm({
         } else if (values.dataType === "calculated") {
           body.formula = values.formula.trim();
           body.casasDecimais = Number(values.casasDecimais);
+        } else if (
+          values.dataType === "numeric" ||
+          values.dataType === "integer"
+        ) {
+          body.valorMin = values.valorMin.trim()
+            ? Number(values.valorMin.trim().replace(",", "."))
+            : null;
+          body.valorMax = values.valorMax.trim()
+            ? Number(values.valorMax.trim().replace(",", "."))
+            : null;
+          body.bloqueioLimite = Boolean(values.bloqueioLimite);
         }
         try {
           await write.mutateAsync({
@@ -177,6 +209,10 @@ function VariableForm({
                   "options",
                   "formula",
                   "casasDecimais",
+                  "obrigatoria",
+                  "valorMin",
+                  "valorMax",
+                  "bloqueioLimite",
                 ].includes(d.field)
               ) {
                 setError(d.field as keyof VariableFormValues, {
@@ -350,6 +386,72 @@ function VariableForm({
               </span>
             </div>
           </>
+        )}
+
+        {dataType !== "calculated" && (
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              disabled={isSubmitting}
+              {...register("obrigatoria")}
+            />
+            Variável obrigatória para concluir/verificar a visita
+          </label>
+        )}
+
+        {(dataType === "numeric" || dataType === "integer") && (
+          <div className="panel">
+            <strong>Limites plausíveis (qualidade de dados)</strong>
+            <p className="muted text-xs mt-1 mb-3">
+              Opcional: defina a faixa esperada para sinalizar valores atípicos
+              na coleta e na importação.
+            </p>
+            <div className="option-grid">
+              <div className="field">
+                <label htmlFor={`${id}-valorMin`}>Valor mínimo</label>
+                <input
+                  id={`${id}-valorMin`}
+                  type="number"
+                  step={dataType === "integer" ? "1" : "0.01"}
+                  placeholder="Ex.: 0"
+                  disabled={isSubmitting}
+                  aria-invalid={!!errors.valorMin}
+                  {...register("valorMin")}
+                />
+                <span
+                  className={errors.valorMin ? "field-error" : "field-help"}
+                >
+                  {errors.valorMin?.message || ""}
+                </span>
+              </div>
+              <div className="field">
+                <label htmlFor={`${id}-valorMax`}>Valor máximo</label>
+                <input
+                  id={`${id}-valorMax`}
+                  type="number"
+                  step={dataType === "integer" ? "1" : "0.01"}
+                  placeholder="Ex.: 300"
+                  disabled={isSubmitting}
+                  aria-invalid={!!errors.valorMax}
+                  {...register("valorMax")}
+                />
+                <span
+                  className={errors.valorMax ? "field-error" : "field-help"}
+                >
+                  {errors.valorMax?.message || ""}
+                </span>
+              </div>
+            </div>
+            <label className="checkbox mt-2">
+              <input
+                type="checkbox"
+                disabled={isSubmitting}
+                {...register("bloqueioLimite")}
+              />
+              Bloquear salvamento de valores fora da faixa (se desmarcado, exibe
+              apenas alerta visual)
+            </label>
+          </div>
         )}
       </div>
 
@@ -766,11 +868,22 @@ export function VariablesPage() {
                     <td>
                       <strong>{v.nome}</strong>
                       <div className="actions mt-1">
+                        {v.obrigatoria && (
+                          <span className="badge badge-info">Obrigatória</span>
+                        )}
                         {v.dataType === "choice" && v.allowMultiple && (
                           <span className="badge badge-info">Múltipla</span>
                         )}
                         {v.dataType === "calculated" && (
                           <span className="badge badge-warn">Calculada</span>
+                        )}
+                        {(v.valorMin != null || v.valorMax != null) && (
+                          <span
+                            className={`badge ${v.bloqueioLimite ? "badge-danger" : "badge-warn"}`}
+                          >
+                            Faixa: {v.valorMin ?? "—"} a {v.valorMax ?? "—"}
+                            {v.bloqueioLimite ? " (bloqueio)" : ""}
+                          </span>
                         )}
                       </div>
                     </td>
@@ -1193,6 +1306,7 @@ export function VisitTypesPage() {
                 <tr>
                   {canEditVisitTypes && !trash && !search && <th>Ordem</th>}
                   <th>Tipo de visita</th>
+                  <th>Janela prevista</th>
                   <th>Descrição</th>
                   {canEditVisitTypes && <th>Ações</th>}
                 </tr>
@@ -1229,6 +1343,18 @@ export function VisitTypesPage() {
                     )}
                     <td>
                       <strong>{t.nome}</strong>
+                    </td>
+                    <td>
+                      {t.diaAlvo != null ? (
+                        <span className="badge badge-info">
+                          D+{t.diaAlvo}
+                          {t.toleranciaDias != null && t.toleranciaDias > 0
+                            ? ` (±${t.toleranciaDias}d)`
+                            : ""}
+                        </span>
+                      ) : (
+                        <span className="muted text-xs">Sem agenda</span>
+                      )}
                     </td>
                     <td>{t.descricao || "—"}</td>
                     {canEditVisitTypes && (
@@ -1283,18 +1409,55 @@ export function VisitTypesPage() {
                 label: "Descrição (opcional)",
                 type: "textarea",
               },
+              {
+                name: "diaAlvo",
+                label: "Dia alvo da janela (D+N, opcional)",
+                type: "number",
+                step: "1",
+                placeholder: "Ex.: 0 para baseline, 30 para retorno em 30 dias",
+                help: "Número de dias após o baseline (D0) em que esta visita deve ocorrer.",
+              },
+              {
+                name: "toleranciaDias",
+                label: "Tolerância da janela (± dias, opcional)",
+                type: "number",
+                step: "1",
+                placeholder: "Ex.: 5",
+                help: "Margem de dias antes e depois do dia alvo antes de marcar atraso.",
+              },
             ]}
             initial={
               edit !== "new"
-                ? { nome: edit.nome, descricao: edit.descricao || "" }
-                : undefined
+                ? {
+                    nome: edit.nome,
+                    descricao: edit.descricao || "",
+                    diaAlvo:
+                      edit.diaAlvo !== null && edit.diaAlvo !== undefined
+                        ? String(edit.diaAlvo)
+                        : "",
+                    toleranciaDias:
+                      edit.toleranciaDias !== null &&
+                      edit.toleranciaDias !== undefined
+                        ? String(edit.toleranciaDias)
+                        : "",
+                  }
+                : { diaAlvo: "", toleranciaDias: "" }
             }
             onCancel={() => setEdit(null)}
             onSubmit={async (values) => {
               await write.mutateAsync({
                 path: edit === "new" ? path : `${path}/${edit.id}`,
                 method: edit === "new" ? "POST" : "PATCH",
-                body: values,
+                body: {
+                  nome: values.nome,
+                  descricao: values.descricao,
+                  diaAlvo: values.diaAlvo?.trim()
+                    ? Number(values.diaAlvo)
+                    : null,
+                  toleranciaDias: values.toleranciaDias?.trim()
+                    ? Number(values.toleranciaDias)
+                    : null,
+                },
               });
               setEdit(null);
             }}

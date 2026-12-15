@@ -133,12 +133,21 @@ export interface DashboardIncompleteStudy {
   faltaTiposVisita: boolean;
 }
 
+export interface DashboardPendingReturnStudy {
+  estudoId: number;
+  sigla: string;
+  nome: string;
+  atrasados: number;
+  naJanela: number;
+}
+
 export interface DashboardPendencies {
   usuariosPendentes: number | null;
   candidatosPendentesTotal: number;
   candidatosPorEstudo: DashboardPendingCandidateStudy[];
   estudosProntosParaRevelacao: DashboardRevealReadyStudy[];
   estudosPlanejamentoIncompletos: DashboardIncompleteStudy[];
+  retornosPendentes?: DashboardPendingReturnStudy[];
 }
 
 export interface DashboardRecentVisit {
@@ -296,6 +305,8 @@ export interface AuditIntegrityReport {
   };
 }
 
+export type VisitStatus = "RASCUNHO" | "CONCLUIDA" | "VERIFICADA";
+
 export interface Variable extends RecordBase {
   nome: string;
   unidade: string | null;
@@ -307,6 +318,10 @@ export interface Variable extends RecordBase {
   formula?: string | null;
   formulaLegivel?: string | null;
   casasDecimais?: number | null;
+  obrigatoria?: boolean;
+  valorMin?: string | number | null;
+  valorMax?: string | number | null;
+  bloqueioLimite?: boolean;
   catalogoVariavelId?: number | null;
   estudoId: number;
 }
@@ -315,6 +330,8 @@ export interface VisitType extends RecordBase {
   nome: string;
   descricao: string | null;
   ordem?: number;
+  diaAlvo?: number | null;
+  toleranciaDias?: number | null;
   catalogoTipoVisitaId?: number | null;
   estudoId: number;
 }
@@ -322,10 +339,14 @@ export interface VisitType extends RecordBase {
 export interface Visit extends RecordBase {
   data: string;
   notes: string | null;
+  status?: VisitStatus;
+  verificadaPorId?: number | null;
+  verificadaEm?: string | null;
   tipoVisitaId: number;
   participacaoEstudoId: number;
   idadeAnosCongelada?: number | null;
   tipoVisita?: VisitType;
+  medicoes?: Array<{ id: number; variavelId: number }>;
 }
 
 export interface Measurement extends RecordBase {
@@ -334,8 +355,99 @@ export interface Measurement extends RecordBase {
   valorNum: string | number | null;
   valorText: string | null;
   valorOpcoes?: string[];
+  foraDaFaixa?: boolean;
+  alertaFaixa?: string | null;
   medicoesCalculadas?: Measurement[];
   variavel: Variable;
+}
+
+export type FollowupWindowStatus =
+  | "SEM_AGENDA"
+  | "REALIZADA_NO_PRAZO"
+  | "REALIZADA_FORA_JANELA"
+  | "FUTURA"
+  | "NA_JANELA"
+  | "ATRASADA";
+
+export type CellCompletenessState =
+  | "VERIFICADA"
+  | "COMPLETA"
+  | "INCOMPLETA"
+  | "PENDENTE";
+
+export interface FollowupCell {
+  tipoVisitaId: number;
+  visitaId: number | null;
+  data: string | null;
+  statusVisita: VisitStatus | null;
+  estadoCompletude: CellCompletenessState;
+  medicoesPreenchidas: number;
+  medicoesEsperadas: number;
+  obrigatoriasPreenchidas: number;
+  obrigatoriasEsperadas: number;
+  medicoesForaDaFaixa: number;
+  dataPrevista: string | null;
+  janelaInicio: string | null;
+  janelaFim: string | null;
+  statusJanela: FollowupWindowStatus;
+  diasDiferenca: number | null;
+}
+
+export interface FollowupRow {
+  participacaoId: number;
+  participanteId: number | null;
+  codigo: string;
+  nome: string | null;
+  tcleRevogado: boolean;
+  anonimizado: boolean;
+  celulas: FollowupCell[];
+}
+
+export interface FollowupAlert {
+  participacaoId: number;
+  participanteId: number | null;
+  codigo: string;
+  nome: string | null;
+  tipoVisitaId: number;
+  tipoVisitaNome: string;
+  dataPrevista: string;
+  janelaInicio: string;
+  janelaFim: string;
+  statusJanela: "ATRASADA" | "NA_JANELA";
+  diasDiferenca: number;
+}
+
+export interface StudyFollowupResponse {
+  estudo: {
+    id: number;
+    nome: string;
+    sigla: string;
+    status: Status;
+  };
+  resumo: {
+    totalParticipantesAtivos: number;
+    totalVisitasEsperadas: number;
+    totalVisitasRegistradas: number;
+    visitasCompletas: number;
+    visitasVerificadas: number;
+    visitasIncompletas: number;
+    visitasPendentes: number;
+    taxaCompletudePercent: number;
+    medicoesForaDaFaixa: number;
+    retornosAtrasados: number;
+    retornosProximos: number;
+  };
+  variaveisColetaveisTotal: number;
+  variaveisObrigatoriasTotal: number;
+  tiposVisita: Array<{
+    id: number;
+    nome: string;
+    ordem: number;
+    diaAlvo: number | null;
+    toleranciaDias: number | null;
+  }>;
+  matriz: FollowupRow[];
+  alertasRetorno: FollowupAlert[];
 }
 
 export interface Permission extends RecordBase {
@@ -513,6 +625,8 @@ export interface ImportValidationResult {
   medicoesEstimadas?: number;
   erros: ImportValidationError[];
   totalErros?: number;
+  avisos?: ImportValidationError[];
+  totalAvisos?: number;
 }
 
 export interface ImportLog {
@@ -538,6 +652,12 @@ export const statusLabels: Record<Status, string> = {
   EM_ANDAMENTO: "Em andamento",
   COLETA_ENCERRADA: "Coleta encerrada",
   ARQUIVADO: "Arquivado",
+};
+
+export const visitStatusLabels: Record<VisitStatus, string> = {
+  RASCUNHO: "Rascunho",
+  CONCLUIDA: "Concluída",
+  VERIFICADA: "Verificada",
 };
 
 export const typeLabels: Record<DataType, string> = {

@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { ArrowRight, LoaderCircle, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  LoaderCircle,
+  Plus,
+  ShieldCheck,
+} from "lucide-react";
 import {
   ConfirmAction,
   Empty,
@@ -23,10 +30,12 @@ import {
   sortByOrder,
   today,
   variableOptions,
+  visitStatusLabels,
   type Measurement,
   type Participation,
   type Variable,
   type Visit,
+  type VisitStatus,
   type VisitType,
 } from "../../domain/types";
 import { useResource, useWrite } from "../../lib/query";
@@ -66,6 +75,41 @@ export function CollectionPage() {
   );
 }
 
+function visitStatusBadgeClass(status?: VisitStatus) {
+  if (status === "VERIFICADA") return "badge-success";
+  if (status === "CONCLUIDA") return "badge-info";
+  return "badge-warn";
+}
+
+function isValueOutOfRange(v: Variable, rawVal?: string | number | null): boolean {
+  if (v.dataType !== "numeric" && v.dataType !== "integer") return false;
+  if (rawVal === null || rawVal === undefined || rawVal === "") return false;
+  const num = Number(rawVal);
+  if (!Number.isFinite(num)) return false;
+  const min = v.valorMin != null ? Number(v.valorMin) : null;
+  const max = v.valorMax != null ? Number(v.valorMax) : null;
+  if (min !== null && Number.isFinite(min) && num < min) return true;
+  if (max !== null && Number.isFinite(max) && num > max) return true;
+  return false;
+}
+
+function formatRangeHelp(v: Variable): string | undefined {
+  if (v.dataType !== "numeric" && v.dataType !== "integer") return undefined;
+  const min = v.valorMin != null ? Number(v.valorMin) : null;
+  const max = v.valorMax != null ? Number(v.valorMax) : null;
+  if (min === null && max === null) return undefined;
+  const unit = v.unidade ? ` ${v.unidade}` : "";
+  const range =
+    min !== null && max !== null
+      ? `${min} a ${max}${unit}`
+      : min !== null
+        ? `mínimo ${min}${unit}`
+        : `máximo ${max}${unit}`;
+  return v.bloqueioLimite
+    ? `Faixa permitida (obrigatória): ${range}.`
+    : `Faixa esperada (alerta suave): ${range}.`;
+}
+
 function Visits({
   participation,
   collecting,
@@ -77,13 +121,15 @@ function Visits({
   canCollect: boolean;
   isInterventionist: boolean;
 }) {
-  const { study } = useStudy();
+  const { study, manage } = useStudy();
   const [trash, setTrash] = useState(false);
   const [edit, setEdit] = useState<Visit | "new" | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const path = `/participacoes/${participation.id}/visitas`;
   const query = useResource<Visit[]>(path + (trash ? "/excluidas" : ""));
   const types = useResource<VisitType[]>(`/estudos/${study.id}/tipos-visita`);
+  const variables = useResource<Variable[]>(`/estudos/${study.id}/variaveis`);
   const write = useWrite();
   const consentRevoked = Boolean(participation.tcleRevogadoEm);
   const isAnonymized =
@@ -93,6 +139,21 @@ function Visits({
   const canMutate =
     collecting && canCollect && !consentRevoked && !isAnonymized;
   const allowCreate = canMutate;
+  const collectibleCount = (variables.data || []).filter(
+    (v) => v.dataType !== "calculated",
+  ).length;
+
+  const changeVisitStatus = async (visit: Visit, status: VisitStatus) => {
+    setStatusFeedback(null);
+    await write.mutateAsync({
+      path: `${path}/${visit.id}/status`,
+      method: "PATCH",
+      body: { status },
+    });
+    setStatusFeedback(
+      `Visita "${visit.tipoVisita?.nome || visit.id}" marcada como ${visitStatusLabels[status]}.`,
+    );
+  };
 
   return (
     <>
@@ -183,58 +244,118 @@ function Visits({
           Novas visitas e medições exigem estudo em andamento.
         </p>
       ) : null}
+      <ErrorNotice error={write.error} />
+      {statusFeedback && (
+        <p className="notice success" role="status">
+          {statusFeedback}
+        </p>
+      )}
       <QueryState query={query}>
         {query.data?.length ? (
           <div className="visit-list">
-            {query.data.map((v) => (
-              <article
-                className={`visit-card ${selected === v.id ? "selected" : ""}`}
-                key={v.id}
-              >
-                <div>
-                  <p className="eyebrow">{formatDate(v.data)}</p>
-                  <h3>{v.tipoVisita?.nome || `Visita ${v.id}`}</h3>
-                  <p className="muted whitespace-pre-wrap">
-                    {v.notes || "Sem observações"}
-                  </p>
-                </div>
-                <div className="actions">
-                  {trash ? (
-                    canMutate && (
-                      <ConfirmAction
-                        path={`${path}/${v.id}/restaurar`}
-                        method="PATCH"
-                        label="Restaurar"
-                        description="A visita e suas medições ficarão acessíveis novamente."
-                      />
-                    )
-                  ) : (
-                    <>
-                      <button
-                        className="btn small"
-                        onClick={() => setSelected(v.id)}
+            {query.data.map((v) => {
+              const visitStatus: VisitStatus = v.status ?? "RASCUNHO";
+              const filledCount = v.medicoes?.length ?? null;
+              return (
+                <article
+                  className={`visit-card visit-status-${visitStatus} ${selected === v.id ? "selected" : ""}`}
+                  key={v.id}
+                >
+                  <div>
+                    <p className="eyebrow">{formatDate(v.data)}</p>
+                    <div className="actions">
+                      <h3>{v.tipoVisita?.nome || `Visita ${v.id}`}</h3>
+                      <span
+                        className={`badge ${visitStatusBadgeClass(visitStatus)}`}
                       >
-                        Medições
-                      </button>
-                      {canMutate && (
-                        <>
-                          <button
-                            className="btn small secondary"
-                            onClick={() => setEdit(v)}
-                          >
-                            Editar
-                          </button>
-                          <ConfirmAction
-                            path={`${path}/${v.id}`}
-                            onDone={() => setSelected(null)}
-                          />
-                        </>
+                        {visitStatusLabels[visitStatus]}
+                      </span>
+                      {filledCount !== null && collectibleCount > 0 && (
+                        <span className="badge">
+                          {filledCount}/{collectibleCount} variáveis
+                        </span>
                       )}
-                    </>
-                  )}
-                </div>
-              </article>
-            ))}
+                    </div>
+                    <p className="muted whitespace-pre-wrap mt-1">
+                      {v.notes || "Sem observações"}
+                    </p>
+                  </div>
+                  <div className="actions">
+                    {trash ? (
+                      canMutate && (
+                        <ConfirmAction
+                          path={`${path}/${v.id}/restaurar`}
+                          method="PATCH"
+                          label="Restaurar"
+                          description="A visita e suas medições ficarão acessíveis novamente."
+                        />
+                      )
+                    ) : (
+                      <>
+                        <button
+                          className="btn small"
+                          onClick={() => setSelected(v.id)}
+                        >
+                          Medições
+                        </button>
+                        {canMutate && (
+                          <>
+                            {visitStatus === "RASCUNHO" && (
+                              <button
+                                type="button"
+                                className="btn small secondary"
+                                disabled={write.isPending}
+                                onClick={() =>
+                                  void changeVisitStatus(v, "CONCLUIDA")
+                                }
+                              >
+                                <CheckCircle2 size={14} />
+                                Concluir
+                              </button>
+                            )}
+                            {manage && visitStatus !== "VERIFICADA" && (
+                              <button
+                                type="button"
+                                className="btn small secondary"
+                                disabled={write.isPending}
+                                onClick={() =>
+                                  void changeVisitStatus(v, "VERIFICADA")
+                                }
+                              >
+                                <ShieldCheck size={14} />
+                                Verificar
+                              </button>
+                            )}
+                            {visitStatus !== "RASCUNHO" && (
+                              <button
+                                type="button"
+                                className="btn small secondary"
+                                disabled={write.isPending}
+                                onClick={() =>
+                                  void changeVisitStatus(v, "RASCUNHO")
+                                }
+                              >
+                                Reabrir
+                              </button>
+                            )}
+                            <button
+                              className="btn small secondary"
+                              onClick={() => setEdit(v)}
+                            >
+                              Editar
+                            </button>
+                            <ConfirmAction
+                              path={`${path}/${v.id}`}
+                              onDone={() => setSelected(null)}
+                            />
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         ) : (
           <Empty
@@ -497,11 +618,19 @@ function Measurements({
                       );
                       const formatted = formatMeasurementDisplay(v, m);
                       const isCalculated = v.dataType === "calculated";
+                      const outOfRange =
+                        Boolean(m?.foraDaFaixa) ||
+                        isValueOutOfRange(v, m?.valorNum);
                       return (
                         <tr key={v.id}>
                           <td>
                             <div className="actions">
                               <strong>{v.nome}</strong>
+                              {v.obrigatoria && !isCalculated && (
+                                <span className="badge badge-info">
+                                  Obrigatória
+                                </span>
+                              )}
                               {isCalculated && (
                                 <span className="badge badge-warn">
                                   Calculada
@@ -518,6 +647,13 @@ function Measurements({
                                 Fórmula: {v.formulaLegivel || v.formula}
                               </p>
                             )}
+                            {(v.valorMin != null || v.valorMax != null) && (
+                              <p className="muted text-xs mt-1">
+                                Faixa esperada: {v.valorMin ?? "—"} a{" "}
+                                {v.valorMax ?? "—"}
+                                {v.unidade ? ` ${v.unidade}` : ""}
+                              </p>
+                            )}
                             {v.deletedAt && (
                               <p className="muted text-xs">Variável excluída</p>
                             )}
@@ -532,7 +668,21 @@ function Measurements({
                                     : "Não coletado"}
                               </span>
                             ) : (
-                              formatted
+                              <div className="actions">
+                                <span>{formatted}</span>
+                                {outOfRange && (
+                                  <span
+                                    className="badge badge-warn"
+                                    title={
+                                      m?.alertaFaixa ||
+                                      "Valor fora da faixa esperada"
+                                    }
+                                  >
+                                    <AlertTriangle size={12} />
+                                    Fora da faixa
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </td>
                           <td>{v.unidade || "—"}</td>
@@ -669,6 +819,7 @@ export function measurementField(v: Variable): Field {
   return {
     name: "value",
     label: v.unidade ? `Valor (${v.unidade})` : "Valor",
+    help: formatRangeHelp(v),
     type: ["numeric", "integer"].includes(v.dataType)
       ? "number"
       : ["boolean", "choice"].includes(v.dataType)

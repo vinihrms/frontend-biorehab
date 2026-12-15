@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   BookOpen,
+  CalendarClock,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
@@ -87,11 +88,14 @@ export function DashboardSection({ studies }: { studies: Study[] }) {
   const hasPendingUsers =
     pendencias.usuariosPendentes !== null && pendencias.usuariosPendentes > 0;
 
+  const pendingReturns = pendencias.retornosPendentes ?? [];
+
   const pendencyGroups =
     (hasPendingUsers ? 1 : 0) +
     pendencias.candidatosPorEstudo.length +
     pendencias.estudosProntosParaRevelacao.length +
-    pendencias.estudosPlanejamentoIncompletos.length;
+    pendencias.estudosPlanejamentoIncompletos.length +
+    pendingReturns.length;
 
   return (
     <div className="dashboard-overview">
@@ -241,6 +245,50 @@ export function DashboardSection({ studies }: { studies: Study[] }) {
                     </div>
                     <span className="dashboard-item-meta">
                       <span className="badge badge-warn">Revelar</span>
+                      <ArrowUpRight size={15} />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+
+              {pendingReturns.map((r) => (
+                <li key={`ret-${r.estudoId}`}>
+                  <Link
+                    to={`/estudos/${r.estudoId}/acompanhamento`}
+                    className="dashboard-list-item"
+                  >
+                    <div className="dashboard-item-main">
+                      <span
+                        className={`dashboard-item-icon ${r.atrasados > 0 ? "warn" : "info"}`}
+                      >
+                        <CalendarClock size={16} />
+                      </span>
+                      <div>
+                        <strong>
+                          {r.sigla} · {r.nome}
+                        </strong>
+                        <p>
+                          Retornos previstos:{" "}
+                          {[
+                            r.atrasados > 0
+                              ? `${r.atrasados} atrasado${r.atrasados > 1 ? "s" : ""}`
+                              : null,
+                            r.naJanela > 0
+                              ? `${r.naJanela} na janela`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="dashboard-item-meta">
+                      <span
+                        className={`badge ${r.atrasados > 0 ? "badge-danger" : "badge-warn"}`}
+                      >
+                        {r.atrasados + r.naJanela}{" "}
+                        {r.atrasados + r.naJanela === 1 ? "alerta" : "alertas"}
+                      </span>
                       <ArrowUpRight size={15} />
                     </span>
                   </Link>

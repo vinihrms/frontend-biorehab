@@ -11,12 +11,16 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  CalendarClock,
   CalendarDays,
+  ChevronRight,
   ClipboardCheck,
   Download,
+  Eye,
   EyeOff,
   FileSpreadsheet,
   Info,
@@ -612,31 +616,72 @@ export function StudyLayout() {
     (manage && query.data?.status === "PLANEJAMENTO");
 
   if (!valid) return <Empty title="Estudo inválido" />;
+
+  const studyNavGroups = [
+    {
+      title: "Visão & Coleta",
+      items: [
+        { path: "", label: "Informações", icon: Info },
+        { path: "participantes", label: "Participantes", icon: Users },
+        { path: "acompanhamento", label: "Acompanhamento", icon: CalendarClock },
+        { path: "recrutamento", label: "Recrutamento", icon: UserPlus },
+      ],
+    },
+    {
+      title: "Protocolo",
+      items: [
+        { path: "variaveis", label: "Variáveis", icon: SlidersHorizontal },
+        { path: "tipos-visita", label: "Tipos de visita", icon: CalendarDays },
+        ...(showInterventionsTab
+          ? [
+              {
+                path: "intervencoes",
+                label: "Grupos e intervenções",
+                icon: Layers,
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      title: "Dados & Governança",
+      items: [
+        ...(manage
+          ? [{ path: "importacao", label: "Importação", icon: FileSpreadsheet }]
+          : []),
+        { path: "exportacao", label: "Exportação", icon: Download },
+        ...(manage
+          ? [
+              { path: "permissoes", label: "Permissões", icon: ShieldCheck },
+              { path: "auditoria", label: "Auditoria", icon: ClipboardCheck },
+            ]
+          : []),
+      ],
+    },
+  ].filter((g) => g.items.length > 0);
+
   return (
     <QueryState query={query}>
       {query.data && (
         <>
-          <Link to="/estudos" className="back-link">
-            ← Voltar aos estudos
-          </Link>
-          <PageTitle
-            title={query.data.nome}
-            description={`${query.data.sigla} · ${statusLabels[query.data.status]}${
-              query.data.estudoCego
-                ? query.data.cegamentoQuebradoEm
-                  ? " · Cegamento revelado"
-                  : " · Estudo cego"
-                : ""
-            }${query.data.anonimizadoEm ? " · Anonimizado" : ""}`}
-            actions={
-              manage && (
-                <>
+          <header className="study-hero">
+            <div className="study-hero-top">
+              <div className="study-breadcrumb">
+                <Link to="/estudos" className="study-back-pill">
+                  <ArrowLeft size={14} />
+                  Estudos
+                </Link>
+                <ChevronRight size={14} className="muted" />
+                <span className="code">{query.data.sigla}</span>
+              </div>
+              {manage && (
+                <div className="actions">
                   {(() => {
                     const allowedNextStatuses =
                       ALLOWED_STATUS_TRANSITIONS[query.data!.status];
                     return (
                       <button
-                        className="btn secondary"
+                        className="btn small secondary"
                         disabled={allowedNextStatuses.length === 0}
                         title={
                           allowedNextStatuses.length === 0
@@ -656,7 +701,7 @@ export function StudyLayout() {
                     );
                   })()}
                   <button
-                    className="btn secondary"
+                    className="btn small secondary"
                     disabled={query.data.status !== "PLANEJAMENTO"}
                     title={
                       query.data.status !== "PLANEJAMENTO"
@@ -671,40 +716,72 @@ export function StudyLayout() {
                     path={`/estudos/${id}`}
                     onDone={() => navigate("/estudos")}
                   />
-                </>
-              )
-            }
-          />
+                </div>
+              )}
+            </div>
+
+            <div className="study-hero-main">
+              <div>
+                <h1 className="study-hero-title">{query.data.nome}</h1>
+                <div className="study-hero-badges">
+                  <Badge status={query.data.status} />
+                  {query.data.caae && (
+                    <span className="badge badge-info">
+                      CAAE: {query.data.caae}
+                    </span>
+                  )}
+                  {query.data.estudoCego && (
+                    <span
+                      className={`badge ${query.data.cegamentoQuebradoEm ? "badge-success" : "badge-warn"}`}
+                    >
+                      {query.data.cegamentoQuebradoEm ? (
+                        <>
+                          <Eye size={12} /> Cegamento revelado
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff size={12} /> Estudo cego
+                        </>
+                      )}
+                    </span>
+                  )}
+                  {query.data.anonimizadoEm && (
+                    <span className="badge">
+                      <Lock size={12} /> Anonimizado
+                    </span>
+                  )}
+                  {(myRole || isAdmin) && (
+                    <span className="badge badge-role">
+                      {myRole ? roleLabels[myRole] : "Administrador"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </header>
+
           <ErrorNotice error={permissions.error} />
-          <nav className="tabs" aria-label="Seções do estudo">
-            {[
-              { path: "", label: "Informações", icon: Info },
-              { path: "participantes", label: "Participantes", icon: Users },
-              { path: "variaveis", label: "Variáveis", icon: SlidersHorizontal },
-              { path: "tipos-visita", label: "Tipos de visita", icon: CalendarDays },
-              ...(showInterventionsTab
-                ? [{ path: "intervencoes", label: "Grupos e intervenções", icon: Layers }]
-                : []),
-              { path: "recrutamento", label: "Recrutamento", icon: UserPlus },
-              { path: "exportacao", label: "Exportação", icon: Download },
-              ...(manage
-                ? [
-                    { path: "importacao", label: "Importação", icon: FileSpreadsheet },
-                    { path: "permissoes", label: "Permissões", icon: ShieldCheck },
-                    { path: "auditoria", label: "Auditoria", icon: ClipboardCheck },
-                  ]
-                : []),
-            ].map(({ path, label, icon: Icon }) => (
-              <NavLink
-                key={path}
-                end={path === ""}
-                to={`/estudos/${id}${path ? `/${path}` : ""}`}
-              >
-                <Icon size={15} />
-                {label}
-              </NavLink>
+
+          <nav className="study-nav-bar" aria-label="Seções do estudo">
+            {studyNavGroups.map((group) => (
+              <div className="study-nav-cluster" key={group.title}>
+                <span className="study-nav-title">{group.title}</span>
+                <div className="study-nav-pills">
+                  {group.items.map(({ path, label, icon: Icon }) => (
+                    <NavLink
+                      key={path}
+                      end={path === ""}
+                      to={`/estudos/${id}${path ? `/${path}` : ""}`}
+                    >
+                      <Icon size={15} />
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
             ))}
           </nav>
+
           <Outlet
             context={
               {

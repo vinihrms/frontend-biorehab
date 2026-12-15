@@ -183,3 +183,29 @@ export async function downloadStudy(id: number, body: StudyExportRequest) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return { filename: finalFilename, sha256 };
 }
+
+export async function downloadImportTemplate(
+  studyId: number,
+  layout: "long" | "wide" = "long",
+) {
+  let headerFilename: string | null = null;
+  const blob = await request<Blob>(
+    `/estudos/${studyId}/importacao/modelo?layout=${layout}`,
+    {
+      method: "GET",
+      download: true,
+      onHeaders: (headers) => {
+        headerFilename = extractFilename(headers.get("content-disposition"));
+      },
+    },
+  );
+  const finalFilename =
+    headerFilename || `modelo-importacao-estudo-${studyId}-${layout}.xlsx`;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = finalFilename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { filename: finalFilename };
+}

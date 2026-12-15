@@ -80,6 +80,18 @@ export const participantSchema = z.object({
     .refine((v) => v <= today(), "A data não pode ser futura."),
 });
 
+const optionalDecimalText = z
+  .string()
+  .trim()
+  .refine(
+    (v) =>
+      v === "" ||
+      (Number.isFinite(Number(v.replace(",", "."))) &&
+        Math.abs(Number(v.replace(",", "."))) <= 999999.9999),
+    "Informe um número válido entre -999999,9999 e 999999,9999.",
+  )
+  .default("");
+
 export const variableSchema = z
   .object({
     nome: z.string().trim().min(2).max(100),
@@ -101,6 +113,10 @@ export const variableSchema = z
       .min(0, "Informe entre 0 e 4 casas decimais.")
       .max(4, "Informe entre 0 e 4 casas decimais.")
       .default(2),
+    obrigatoria: z.boolean().default(false),
+    valorMin: optionalDecimalText,
+    valorMax: optionalDecimalText,
+    bloqueioLimite: z.boolean().default(false),
   })
   .superRefine((v, ctx) => {
     if (v.dataType === "choice") {
@@ -136,11 +152,37 @@ export const variableSchema = z
         });
       }
     }
+    if (
+      (v.dataType === "numeric" || v.dataType === "integer") &&
+      v.valorMin.trim() !== "" &&
+      v.valorMax.trim() !== ""
+    ) {
+      const min = Number(v.valorMin.replace(",", "."));
+      const max = Number(v.valorMax.replace(",", "."));
+      if (Number.isFinite(min) && Number.isFinite(max) && min > max) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["valorMax"],
+          message: "O valor máximo deve ser maior ou igual ao valor mínimo.",
+        });
+      }
+    }
   });
+
+const optionalNonNegativeIntText = z
+  .string()
+  .trim()
+  .refine(
+    (v) => v === "" || (/^\d+$/.test(v) && Number(v) <= 3650),
+    "Informe um número inteiro de 0 a 3650.",
+  )
+  .default("");
 
 export const visitTypeSchema = z.object({
   nome: z.string().trim().min(3).max(100),
   descricao: z.string().max(200),
+  diaAlvo: optionalNonNegativeIntText,
+  toleranciaDias: optionalNonNegativeIntText,
 });
 
 export const visitSchema = z.object({
@@ -261,16 +303,36 @@ export function measurementSchema(variable: Variable) {
       if (variable.dataType === "numeric" || variable.dataType === "integer") {
         if (!value.trim() || !Number.isFinite(Number(value)))
           return fail("Informe um número válido.");
-        if (Math.abs(Number(value)) > 999999.9999)
+        const num = Number(value);
+        if (Math.abs(num) > 999999.9999)
           return fail("O limite é 999999,9999.");
-        if (variable.dataType === "integer" && !Number.isInteger(Number(value)))
+        if (variable.dataType === "integer" && !Number.isInteger(num))
           return fail("Informe um número inteiro.");
         if (
           variable.dataType === "numeric" &&
-          Math.abs(Number(value) * 10000 - Math.round(Number(value) * 10000)) >
-            0.00001
+          Math.abs(num * 10000 - Math.round(num * 10000)) > 0.00001
         )
           return fail("Use até 4 casas decimais.");
+        if (variable.bloqueioLimite) {
+          const min =
+            variable.valorMin !== null && variable.valorMin !== undefined
+              ? Number(variable.valorMin)
+              : null;
+          const max =
+            variable.valorMax !== null && variable.valorMax !== undefined
+              ? Number(variable.valorMax)
+              : null;
+          if (min !== null && Number.isFinite(min) && num < min) {
+            return fail(
+              `Valor abaixo do mínimo permitido (${min}${variable.unidade ? ` ${variable.unidade}` : ""}).`,
+            );
+          }
+          if (max !== null && Number.isFinite(max) && num > max) {
+            return fail(
+              `Valor acima do máximo permitido (${max}${variable.unidade ? ` ${variable.unidade}` : ""}).`,
+            );
+          }
+        }
       } else if (
         variable.dataType === "boolean" &&
         !["true", "false"].includes(value)

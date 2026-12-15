@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   History,
   LoaderCircle,
@@ -20,7 +21,7 @@ import {
   type Variable,
   type VisitType,
 } from "../../domain/types";
-import { request } from "../../lib/api";
+import { downloadImportTemplate, request } from "../../lib/api";
 import { useResource, useWrite } from "../../lib/query";
 import { useStudy } from "./Studies";
 
@@ -110,7 +111,22 @@ export function ImportPage() {
   const [confirmed, setConfirmed] = useState<Record<string, unknown> | null>(
     null,
   );
+  const [downloadingTemplate, setDownloadingTemplate] = useState<
+    "long" | "wide" | null
+  >(null);
   const [error, setError] = useState<unknown>(null);
+
+  const handleDownloadTemplate = async (templateLayout: "long" | "wide") => {
+    setError(null);
+    setDownloadingTemplate(templateLayout);
+    try {
+      await downloadImportTemplate(study.id, templateLayout);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setDownloadingTemplate(null);
+    }
+  };
 
   const variables = useResource<Variable[]>(
     `/estudos/${study.id}/variaveis`,
@@ -427,6 +443,34 @@ export function ImportPage() {
                     </li>
                     <li>Formatos aceitos: Excel (.xlsx) ou CSV (.csv).</li>
                   </ul>
+                  <div className="actions mt-3">
+                    <button
+                      type="button"
+                      className="btn small secondary"
+                      disabled={downloadingTemplate !== null}
+                      onClick={() => void handleDownloadTemplate("long")}
+                    >
+                      {downloadingTemplate === "long" ? (
+                        <LoaderCircle size={14} className="animate-spin" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                      Baixar modelo (Banco longo .xlsx)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn small secondary"
+                      disabled={downloadingTemplate !== null}
+                      onClick={() => void handleDownloadTemplate("wide")}
+                    >
+                      {downloadingTemplate === "wide" ? (
+                        <LoaderCircle size={14} className="animate-spin" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                      Baixar modelo (Banco largo .xlsx)
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -870,6 +914,49 @@ export function ImportPage() {
                             .join(" e ")}
                           .
                         </p>
+                      )}
+
+                      {validation.avisos && validation.avisos.length > 0 && (
+                        <>
+                          <h3 className="mb-3 mt-5">
+                            Avisos de qualidade ({validation.totalAvisos ?? validation.avisos.length})
+                          </h3>
+                          <p className="muted text-xs mb-3">
+                            Estes avisos não impedem a importação, mas merecem
+                            conferência (valores fora da faixa esperada ou
+                            variáveis obrigatórias ausentes).
+                          </p>
+                          <div className="table-wrap mb-5">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>Linha</th>
+                                  <th>Coluna</th>
+                                  <th>Valor</th>
+                                  <th>Aviso</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {validation.avisos.map((aviso, i) => (
+                                  <tr
+                                    key={`aviso-${aviso.linha}-${aviso.coluna}-${i}`}
+                                  >
+                                    <td>
+                                      <strong>{aviso.linha}</strong>
+                                    </td>
+                                    <td>{aviso.coluna || "—"}</td>
+                                    <td>
+                                      {aviso.valor != null
+                                        ? String(aviso.valor)
+                                        : "—"}
+                                    </td>
+                                    <td>{aviso.mensagem}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
                       )}
 
                       {validation.erros?.length > 0 && (
