@@ -4,6 +4,8 @@ import {
   measurementSchema,
   participantSchema,
   permissionSchema,
+  registerSchema,
+  resetPasswordSchema,
   studySchema,
   variableSchema,
 } from "./schemas";
@@ -200,5 +202,36 @@ describe("contratos de coleta e domínio", () => {
     expect(
       permissionSchema.safeParse({ usuarioId: "5", papel: "owner" }).success,
     ).toBe(false);
+  });
+
+  it("exige senha forte (>= 8 caracteres com letras e números) no cadastro e na redefinição", () => {
+    const baseRegister = {
+      nome: "Pesquisador Teste",
+      email: "pesq@unioeste.br",
+      ra: "123456",
+    };
+
+    for (const weak of ["123456", "12345678", "abcdefgh", "abc123"]) {
+      expect(
+        registerSchema.safeParse({ ...baseRegister, password: weak }).success,
+      ).toBe(false);
+      expect(
+        resetPasswordSchema.safeParse({
+          password: weak,
+          confirmPassword: weak,
+        }).success,
+      ).toBe(false);
+    }
+
+    expect(
+      registerSchema.safeParse({ ...baseRegister, password: "SenhaForte123" })
+        .success,
+    ).toBe(true);
+    expect(
+      resetPasswordSchema.safeParse({
+        password: "SenhaForte123",
+        confirmPassword: "SenhaForte123",
+      }).success,
+    ).toBe(true);
   });
 });

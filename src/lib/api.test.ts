@@ -3,6 +3,7 @@ import {
   ApiError,
   downloadStudy,
   extractFilename,
+  notifyServerLogout,
   request,
   readSession,
   storeSession,
@@ -249,5 +250,26 @@ describe("cliente HTTP", () => {
     await downloadStudy(7, { formato: "xlsx", layout: "wide" });
     expect(createdLinks[0]?.download).toBe("estudo-7-wide.xlsx");
     expect(clickSpy).toHaveBeenCalledOnce();
+  });
+
+  it("notifica POST /api/auth/logout com Bearer token e ignora falhas de rede", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, data: { loggedOut: true } })),
+      )
+      .mockRejectedValueOnce(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await notifyServerLogout("token-ativo");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/auth/logout",
+      expect.objectContaining({
+        method: "POST",
+        headers: { Authorization: "Bearer token-ativo" },
+      }),
+    );
+
+    await expect(notifyServerLogout("token-ativo")).resolves.toBeUndefined();
   });
 });

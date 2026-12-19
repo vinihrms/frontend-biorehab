@@ -5,6 +5,15 @@ z.config(z.locales.pt());
 
 const required = z.string().trim().min(1, "Campo obrigatório.");
 
+export const strongPasswordSchema = z
+  .string()
+  .min(8, "Use pelo menos 8 caracteres.")
+  .max(128, "A senha pode ter no máximo 128 caracteres.")
+  .refine(
+    (value) => /[A-Za-z]/.test(value) && /\d/.test(value),
+    "A senha deve conter pelo menos uma letra e um número.",
+  );
+
 export const loginSchema = z.object({
   email: z.email("Informe um email válido."),
   password: z.string().min(1, "Informe sua senha."),
@@ -14,7 +23,7 @@ export const registerSchema = loginSchema.extend({
   nome: z.string().trim().min(2).max(150),
   email: z.email().max(254),
   ra: z.string().length(6, "O RA deve ter 6 caracteres."),
-  password: z.string().min(6, "Use pelo menos 6 caracteres.").max(255),
+  password: strongPasswordSchema,
 });
 
 export const forgotPasswordSchema = z.object({
@@ -23,7 +32,7 @@ export const forgotPasswordSchema = z.object({
 
 export const resetPasswordSchema = z
   .object({
-    password: z.string().min(6, "Use pelo menos 6 caracteres.").max(255),
+    password: strongPasswordSchema,
     confirmPassword: z.string().min(1, "Confirme sua nova senha."),
   })
   .refine((data) => data.password === data.confirmPassword, {

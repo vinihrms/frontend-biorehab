@@ -54,6 +54,20 @@ export class ApiError extends Error {
 }
 
 const base = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
+const useAuthCookie = import.meta.env.VITE_USE_AUTH_COOKIE === "true";
+
+export async function notifyServerLogout(token?: string | null): Promise<void> {
+  if (!token && !useAuthCookie) return;
+  try {
+    await fetch(`${base}/auth/logout`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      ...(useAuthCookie ? { credentials: "include" as const } : {}),
+    });
+  } catch {
+    // Best-effort revocation; local session is always cleared immediately.
+  }
+}
 
 export function extractFilename(disposition?: string | null): string | null {
   if (!disposition) return null;
@@ -100,6 +114,7 @@ export async function request<T>(
             ? (options.body as FormData)
             : JSON.stringify(options.body),
       signal: options.signal,
+      ...(useAuthCookie ? { credentials: "include" as const } : {}),
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;

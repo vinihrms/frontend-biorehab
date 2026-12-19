@@ -225,7 +225,7 @@ describe("fluxos da aplicação", () => {
       "ana@example.com",
     );
     await user.type(screen.getByLabelText("Registro acadêmico (RA)"), "123456");
-    await user.type(screen.getByLabelText("Senha"), "123456");
+    await user.type(screen.getByLabelText("Senha"), "Senha1234");
     await user.click(screen.getByRole("button", { name: "Criar conta" }));
     expect(
       await screen.findByRole("heading", { name: "Cadastro recebido" }),

@@ -31,6 +31,7 @@ import {
 import type { Session } from "../../domain/types";
 import {
   ApiError,
+  notifyServerLogout,
   readSession,
   request,
   storeSession,
@@ -52,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const client = useQueryClient();
-  const logout = () => {
+  const clearLocalSession = () => {
     storeSession(null);
     setSession(null);
     setLoading(false);
@@ -60,9 +61,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void client.cancelQueries();
     client.clear();
   };
+  const logout = () => {
+    const activeToken = readSession()?.token;
+    clearLocalSession();
+    void notifyServerLogout(activeToken);
+  };
   useEffect(() => {
-    window.addEventListener(UNAUTHORIZED_EVENT, logout);
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, logout);
+    window.addEventListener(UNAUTHORIZED_EVENT, clearLocalSession);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, clearLocalSession);
   });
   useEffect(() => {
     if (!session) return;
@@ -100,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((e) => {
         if (controller.signal.aborted) return;
-        if (e instanceof ApiError && e.status === 401) logout();
+        if (e instanceof ApiError && e.status === 401) clearLocalSession();
         else {
           setError(e);
           setLoading(false);
@@ -212,7 +218,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
       label: "Senha",
       type: "password",
       autoComplete: register ? "new-password" : "current-password",
-      help: register ? "Use pelo menos 6 caracteres." : "",
+      help: register ? "Use pelo menos 8 caracteres, com letras e números." : "",
     },
   ];
   return (
@@ -488,7 +494,7 @@ export function ResetPasswordPage() {
                   label: "Nova senha",
                   type: "password",
                   autoComplete: "new-password",
-                  help: "Use pelo menos 6 caracteres.",
+                  help: "Use pelo menos 8 caracteres, com letras e números.",
                 },
                 {
                   name: "confirmPassword",
